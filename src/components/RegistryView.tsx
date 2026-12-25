@@ -20,6 +20,7 @@ interface RegistryViewProps {
   smsLogs: SmsLog[];
   sirenLogs: SirenLog[];
   onBackToAdmin: () => void;
+  onOpenActions?: () => void;
   onLaunchLedwall: () => void;
   onSignOut: () => void;
 }
@@ -32,6 +33,7 @@ export function RegistryView({
   smsLogs,
   sirenLogs,
   onBackToAdmin,
+  onOpenActions,
   onLaunchLedwall,
   onSignOut,
 }: RegistryViewProps) {
@@ -91,6 +93,7 @@ export function RegistryView({
       <AppHeader
         currentUser={currentUser}
         activePage="registry"
+        onNavigateActions={onOpenActions}
         subtitle="Subscriber Registry & Pilot Send Logs"
         onNavigateAdmin={onBackToAdmin}
         onNavigateRegistry={() => {}}

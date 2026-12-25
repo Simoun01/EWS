@@ -547,6 +547,7 @@ export default function App() {
         smsLogs={smsLogs}
         sirenLogs={sirenLogs}
         onBackToAdmin={() => navigate({ page: 'admin' })}
+        onOpenActions={() => navigate({ page: 'actions' })}
         onLaunchLedwall={() => navigate({ page: 'ledwall' })}
         onSignOut={handleSignOut}
       />
@@ -566,6 +567,7 @@ export default function App() {
         alerts={alerts}
         seismicEvents={seismicEvents}
         onBackToAdmin={() => navigate({ page: 'admin' })}
+        onOpenActions={() => navigate({ page: 'actions' })}
         onOpenRegistry={() => navigate({ page: 'registry' })}
         onLaunchLedwall={() => navigate({ page: 'ledwall' })}
         onSignOut={handleSignOut}

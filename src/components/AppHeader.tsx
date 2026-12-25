@@ -5,9 +5,10 @@ export const ALBAY_SEAL_SRC = '/assets/aistudio/image_d851eef6.png';
 
 interface AppHeaderProps {
   currentUser: StaffAccount;
-  activePage: 'admin' | 'lgu' | 'registry';
+  activePage: 'actions' | 'admin' | 'lgu' | 'registry';
   subtitle?: string;
   onNavigateAdmin: () => void;
+  onNavigateActions?: () => void;
   onNavigateRegistry: () => void;
   onLaunchLedwall: () => void;
   onSignOut: () => void;
@@ -19,6 +20,7 @@ export function AppHeader({
   activePage,
   subtitle,
   onNavigateAdmin,
+  onNavigateActions,
   onNavigateRegistry,
   onLaunchLedwall,
   onSignOut,
@@ -60,6 +62,20 @@ export function AppHeader({
         {/* Center Nav (Admin only) */}
         {currentUser.role === 'admin' && (
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+            {onNavigateActions && (
+              <button
+                type="button"
+                onClick={onNavigateActions}
+                aria-current={activePage === 'actions' ? 'page' : undefined}
+                className={`py-1 border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  activePage === 'actions'
+                    ? 'border-[#FFD701] text-white'
+                    : 'border-transparent text-slate-300 hover:text-white'
+                }`}
+              >
+                Needs action
+              </button>
+            )}
             <button
               type="button"
               onClick={onNavigateAdmin}

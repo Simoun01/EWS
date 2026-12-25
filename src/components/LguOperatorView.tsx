@@ -48,6 +48,7 @@ interface LguOperatorViewProps {
   alerts: AlertRecord[];
   seismicEvents: SeismicEvent[];
   onBackToAdmin: () => void;
+  onOpenActions?: () => void;
   onOpenRegistry: () => void;
   onLaunchLedwall: () => void;
   onSignOut: () => void;
@@ -81,6 +82,7 @@ export function LguOperatorView({
   alerts,
   seismicEvents,
   onBackToAdmin,
+  onOpenActions,
   onOpenRegistry,
   onLaunchLedwall,
   onSignOut,
@@ -214,6 +216,7 @@ export function LguOperatorView({
       <AppHeader
         currentUser={currentUser}
         activePage="lgu"
+        onNavigateActions={onOpenActions}
         subtitle={`${lgu.name} · ${currentUser.office}`}
         onNavigateAdmin={onBackToAdmin}
         onNavigateRegistry={onOpenRegistry}

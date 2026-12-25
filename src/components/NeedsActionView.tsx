@@ -11,7 +11,9 @@ import type {
   StaffAccount,
   Subscriber,
 } from '../types/ews';
-import { DEFAULT_THRESHOLDS, isLevelAtLeast, scoreMetric } from '../utils/thresholds';
+import { ALERT_META, DEFAULT_THRESHOLDS, isLevelAtLeast, scoreMetric } from '../utils/thresholds';
+import { AppHeader } from './AppHeader';
+import { AlertLevelTag } from './AlertBadge';
 
 /**
  * "Needs action" — the provincial duty officer's first screen.
@@ -30,20 +32,25 @@ const DEADLINES = {
 const STATION_GOAL = 2;
 const TIMELINE_HOURS = 12;
 
+// The app's emergency-operations palette (see src/index.css)
 const C = {
-  paper: '#F7F5F0',
-  surface: '#FDFCF9',
-  ink: '#17191C',
-  muted: '#5E6166',
-  line: '#E2DDD3',
-  accent: '#C85A32',
-  accentText: '#A3441F',
-  slate: '#3B5266',
-  skeleton: '#ECE8DF',
+  paper: '#060E18', // page canvas
+  surface: '#102033', // cards, drawer, palette
+  raised: '#162D48', // selected / hover
+  ink: '#F5F7FA',
+  muted: '#94A3B8',
+  line: 'rgba(91, 152, 195, 0.25)',
+  accent: ALERT_META.Alert.hex, // needs action
+  accentText: ALERT_META.Alert.textOnDark,
+  slate: '#7DD3FC', // information, links
+  gold: '#FFD701',
+  good: '#4ADE80',
+  skeleton: '#1B3350',
 };
-const SERIF = "Newsreader, Georgia, serif";
-const MONO = "'IBM Plex Mono', ui-monospace, monospace";
-const SANS = "'IBM Plex Sans', system-ui, sans-serif";
+const SERIF = 'var(--font-display)';
+const MONO = 'var(--font-mono)';
+const SANS = 'var(--font-sans)';
+const card: CSSProperties = { background: C.surface, border: `1px solid ${C.line}`, borderRadius: 12 };
 
 const METRIC_LABEL: Record<MetricKey, { en: string; fil: string }> = {
   rainfall: { en: 'Rainfall', fil: 'ulan' },
@@ -325,7 +332,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
   const sensorNodes = nodes.filter((n) => n.type !== 'Siren Relay');
   const offlineNodes = sensorNodes.filter((n) => !n.online);
   const worst = [...lgus].sort((a, b) => LEVELS.indexOf(b.currentLevel) - LEVELS.indexOf(a.currentLevel))[0];
-  const counters: Array<{ key: TaskType; label: string; hint: string; value: number; of: string; goal: string; delta: string; bad: boolean }> = [
+  const counters: Array<{ key: TaskType; label: string; hint: string; value: number; of: string; goal: string; delta: string; bad: boolean; badColor: string }> = [
     {
       key: 'threshold',
       label: 'LGUs at Watch or higher',
@@ -335,6 +342,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
       goal: '0',
       delta: watchPlus.length ? `highest: ${worst.name} (${worst.currentLevel})` : 'goal met',
       bad: watchPlus.length > 0,
+      badColor: ALERT_META[worst.currentLevel].textOnDark,
     },
     {
       key: 'advisory',
@@ -345,6 +353,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
       goal: '0',
       delta: lateAdvisories.length ? `${lateAdvisories.length} over goal` : 'goal met',
       bad: lateAdvisories.length > 0,
+      badColor: ALERT_META.Alert.textOnDark,
     },
     {
       key: 'station',
@@ -355,6 +364,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
       goal: `${STATION_GOAL} or fewer`,
       delta: offlineNodes.length > STATION_GOAL ? `${offlineNodes.length - STATION_GOAL} over goal` : 'goal met',
       bad: offlineNodes.length > STATION_GOAL,
+      badColor: ALERT_META.Watch.textOnDark,
     },
   ];
 
@@ -433,8 +443,8 @@ export function NeedsActionView(props: NeedsActionViewProps) {
   const lats = lgus.map((l) => l.lat);
   const lngs = lgus.map((l) => l.lng);
   const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
-  const MAP_W = 290;
-  const MAP_H = 178;
+  const MAP_W = 320;
+  const MAP_H = 190;
   const mx = (lng: number) => 14 + ((lng - minLng) / (maxLng - minLng || 1)) * (MAP_W - 28);
   const my = (lat: number) => 12 + ((maxLat - lat) / (maxLat - minLat || 1)) * (MAP_H - 30);
   const placed: Array<[number, number, number, number]> = [];
@@ -442,7 +452,8 @@ export function NeedsActionView(props: NeedsActionViewProps) {
     const x = mx(l.lng);
     const y = my(l.lat);
     let label: { left: number; top: number } | null = null;
-    if (isLevelAtLeast(l.currentLevel, 'Watch')) {
+    const anyRaised = lgus.some((o) => isLevelAtLeast(o.currentLevel, 'Watch'));
+    if (isLevelAtLeast(l.currentLevel, 'Watch') || (!anyRaised && l.type === 'city')) {
       const w = l.name.replace(' City', '').length * 6.4;
       const candidates = [
         { left: x + 9, top: y - 8 },
@@ -509,13 +520,13 @@ export function NeedsActionView(props: NeedsActionViewProps) {
   const drawerEvent = drawer?.kind === 'event' ? tlEvents.find((e) => e.id === drawer.id) : undefined;
 
   const chip = (on: boolean): CSSProperties => ({
-    minHeight: 32,
-    padding: '0 12px',
-    border: `1px solid ${on ? C.ink : '#D6D0C4'}`,
-    borderRadius: 2,
-    background: on ? C.ink : 'transparent',
-    color: on ? C.paper : C.ink,
-    fontSize: 12,
+    minHeight: 36,
+    padding: '0 14px',
+    border: `1px solid ${on ? C.gold : 'rgba(91, 152, 195, 0.35)'}`,
+    borderRadius: 8,
+    background: on ? '#244E78' : C.surface,
+    color: on ? '#FFFFFF' : '#CBD5E1',
+    fontSize: 13,
     fontWeight: 500,
     cursor: 'pointer',
   });
@@ -525,100 +536,93 @@ export function NeedsActionView(props: NeedsActionViewProps) {
     height: size,
     boxSizing: 'border-box',
     flex: 'none',
-    ...(lv === 'Evacuate' || lv === 'Alert'
-      ? { background: C.accent }
-      : lv === 'Watch'
-        ? { background: C.ink }
-        : lv === 'Advisory'
-          ? { border: `1.5px solid ${C.slate}` }
-          : { border: '1px solid #C9C2B5' }),
+    ...(lv === 'Advisory'
+      ? { border: `2px solid ${ALERT_META.Advisory.hex}`, background: C.paper }
+      : { background: ALERT_META[lv].hex }),
   });
   const thStyle: CSSProperties = { textAlign: 'left', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.03em', color: C.muted, padding: '10px 8px 8px', borderBottom: `1px solid ${C.line}` };
   const td: CSSProperties = { padding: '9px 8px', borderBottom: `1px solid ${C.line}`, verticalAlign: 'top' };
-  const h2: CSSProperties = { margin: 0, fontFamily: SERIF, fontSize: 21, fontWeight: 500 };
+  const h2: CSSProperties = { margin: 0, fontFamily: SERIF, fontSize: 18, fontWeight: 700 };
   const resolvedTask = lastResolved ? allTasks.find((t) => t.id === lastResolved) : undefined;
 
   return (
     <div style={{ minHeight: '100vh', background: C.paper, color: C.ink, fontFamily: SANS, fontSize: 13, lineHeight: 1.45 }}>
-      {/* Slim top bar */}
-      <header style={{ borderBottom: `1px solid ${C.line}` }}>
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-10 py-2.5 flex flex-wrap items-center gap-x-7 gap-y-3">
-          <div className="flex items-baseline gap-2.5">
-            <span style={{ fontFamily: SERIF, fontSize: 20, fontWeight: 600 }}>Albay EWS</span>
-            <span style={{ fontSize: 12, color: C.muted }}>Provincial Operations</span>
+      <AppHeader
+        currentUser={props.currentUser}
+        activePage="actions"
+        subtitle="Provincial Operations Center · Needs action"
+        onNavigateActions={() => {}}
+        onNavigateAdmin={props.onOpenOverview}
+        onNavigateRegistry={props.onOpenRegistry}
+        onLaunchLedwall={props.onLaunchLedwall}
+        onSignOut={props.onSignOut}
+      />
+
+      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 pt-6 pb-14">
+        {/* Title */}
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 mb-4">
+          <div>
+            <p style={{ margin: '0 0 4px', fontSize: 12, fontWeight: 600, color: '#E6AE46' }}>Province of Albay · PDRRMO Duty Officer</p>
+            <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: 30, fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.15 }}>What needs action now</h1>
+            <p style={{ margin: '6px 0 0', color: C.muted, fontFamily: MONO, fontSize: 12 }}>
+              Now {phTime(now, true)} PHT · {syncLoading ? 'Updating live data…' : lastSyncedAt ? `Live data ${phTime(new Date(lastSyncedAt).getTime())} · ${okSources} of 4 sources` : 'Waiting for data'} · {lgus.length} LGUs · {sensorNodes.length} stations
+            </p>
           </div>
-          <nav aria-label="Primary" className="flex flex-wrap gap-x-5 gap-y-1">
-            <a href="#/actions" aria-current="page" style={{ color: C.ink, fontWeight: 600, borderBottom: `2px solid ${C.ink}`, padding: '6px 0', textDecoration: 'none' }}>Needs action</a>
-            <button type="button" onClick={props.onOpenOverview} style={{ color: C.muted, padding: '6px 0', background: 'none', border: 0, cursor: 'pointer' }}>Overview map</button>
-            <button type="button" onClick={props.onOpenRegistry} style={{ color: C.muted, padding: '6px 0', background: 'none', border: 0, cursor: 'pointer' }}>Registry</button>
-            <button type="button" onClick={props.onLaunchLedwall} style={{ color: C.muted, padding: '6px 0', background: 'none', border: 0, cursor: 'pointer' }}>LED wall</button>
-          </nav>
-          <div className="flex-1 flex flex-wrap justify-end items-center gap-4" style={{ flexBasis: 200 }}>
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => { setPaletteOpen(true); setQuery(''); }}
               aria-label="Open command palette"
-              className="flex items-center gap-2.5 px-2.5 text-left cursor-pointer"
-              style={{ minHeight: 36, minWidth: 250, background: C.surface, border: `1px solid ${C.line}`, borderRadius: 3, color: C.muted, fontSize: 12 }}
+              className="flex items-center gap-2.5 px-3 text-left cursor-pointer rounded-lg hover:bg-[#162D48]"
+              style={{ minHeight: 42, minWidth: 260, background: C.surface, border: `1px solid ${C.line}`, color: '#CBD5E1', fontSize: 13 }}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
               <span className="flex-1">Jump to LGU, station or action</span>
-              <kbd style={{ fontFamily: MONO, fontSize: 11, border: `1px solid ${C.line}`, padding: '1px 5px', borderRadius: 2, color: C.ink }}>{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
+              <kbd style={{ fontFamily: MONO, fontSize: 11, border: `1px solid ${C.line}`, padding: '1px 6px', borderRadius: 4, color: C.ink }}>{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
             </button>
-            <span style={{ fontFamily: MONO, fontSize: 12, color: C.muted }}>
-              {syncLoading ? 'Updating…' : lastSyncedAt ? `Updated ${phTime(new Date(lastSyncedAt).getTime())} · ${okSources} of 4 sources` : 'Waiting for data'}
-            </span>
-            <span style={{ fontSize: 12 }}>
-              {props.currentUser.displayName} ·{' '}
-              <button type="button" onClick={props.onSignOut} style={{ background: 'none', border: 0, padding: 0, color: C.slate, textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}>Sign out</button>
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-10 pt-6 pb-14">
-        {/* Title */}
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 mb-4">
-          <div>
-            <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: 34, fontWeight: 500, letterSpacing: '-0.015em', lineHeight: 1.1 }}>What needs action now</h1>
-            <p style={{ margin: '6px 0 0', color: C.muted }}>Province of Albay · {lgus.length} LGUs · {sensorNodes.length} weather, river and earthquake stations</p>
-          </div>
-          <div style={{ fontFamily: MONO, fontSize: 13, whiteSpace: 'nowrap' }}>
-            Now <strong style={{ fontWeight: 600 }}>{phTime(now, true)}</strong> PHT
+            <button
+              type="button"
+              onClick={props.onRefreshFeeds}
+              disabled={syncLoading}
+              className="rounded-lg hover:bg-[#162D48] disabled:opacity-60 cursor-pointer"
+              style={{ minHeight: 42, padding: '0 14px', background: C.surface, border: `1px solid ${C.line}`, color: C.ink, fontSize: 13, fontWeight: 500 }}
+            >
+              {syncLoading ? 'Updating…' : 'Refresh live data'}
+            </button>
           </div>
         </div>
 
         {/* Bilingual summary */}
-        <div className="flex flex-wrap gap-x-7 gap-y-1.5 mb-3.5" style={{ padding: '10px 0 12px', borderTop: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>
+        <div className="flex flex-wrap gap-x-7 gap-y-2 mb-4" style={{ ...card, padding: '12px 18px', borderLeft: `4px solid ${atAlert.length ? ALERT_META[atAlert[0].currentLevel].hex : atWatch.length ? ALERT_META.Watch.hex : ALERT_META.Normal.hex}` }}>
           <p style={{ margin: 0, flex: '1 1 380px', fontSize: 15 }}>
-            <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: C.muted, marginRight: 8 }}>EN</span>
+            <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', color: C.slate, marginRight: 8 }}>EN</span>
             {loading ? 'Loading live readings…' : summaryEn}
           </p>
           <p lang="fil" style={{ margin: 0, flex: '1 1 380px', fontSize: 15 }}>
-            <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: C.muted, marginRight: 8 }}>FIL</span>
+            <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', color: C.slate, marginRight: 8 }}>FIL</span>
             {loading ? 'Kinukuha ang live na datos…' : summaryFil}
           </p>
         </div>
 
         {/* Partial-sync / error banner */}
         {showBanner && (
-          <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4" style={{ padding: '10px 14px', border: '1px solid #E8B9A5', background: '#FBEFE8' }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.accentText} strokeWidth="2" aria-hidden="true"><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17v.5" /></svg>
+          <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4" style={{ padding: '10px 14px', border: '1px solid rgba(230, 174, 70, 0.55)', background: 'rgba(230, 174, 70, 0.12)', borderRadius: 8, color: '#FDE68A' }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E6AE46" strokeWidth="2" aria-hidden="true"><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17v.5" /></svg>
             <span style={{ flex: '1 1 360px' }}>
               <strong style={{ fontWeight: 600 }}>Some data is missing.</strong>{' '}
               {downSources.length
                 ? `${listJoin(downSources, 'and')} data did not arrive in the last update. Readings that depend on it may be estimates or out of date.`
                 : syncError}
             </span>
-            <button type="button" onClick={props.onRefreshFeeds} disabled={syncLoading} style={{ minHeight: 34, padding: '0 12px', background: C.ink, color: C.paper, border: 0, borderRadius: 2, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+            <button type="button" onClick={props.onRefreshFeeds} disabled={syncLoading} style={{ minHeight: 34, padding: '0 12px', background: C.gold, color: '#000', border: 0, borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
               {syncLoading ? 'Trying…' : 'Try again'}
             </button>
-            <button type="button" onClick={() => setBannerHidden(true)} style={{ minHeight: 34, padding: '0 10px', background: 'transparent', border: '1px solid #D8C9BC', borderRadius: 2, fontSize: 12, cursor: 'pointer' }}>Dismiss</button>
+            <button type="button" onClick={() => setBannerHidden(true)} style={{ minHeight: 34, padding: '0 10px', background: 'transparent', border: '1px solid rgba(230, 174, 70, 0.55)', borderRadius: 8, color: '#FDE68A', fontSize: 12, cursor: 'pointer' }}>Dismiss</button>
           </div>
         )}
 
         {/* Decision header: 3 counters + map */}
-        <section aria-label="What needs action" className="flex flex-wrap mb-4" style={{ borderTop: `1px solid ${C.ink}`, borderBottom: `1px solid ${C.line}` }}>
+        <section aria-label="What needs action" className="flex flex-wrap mb-4 overflow-hidden" style={card}>
           {counters.map((c, i) => {
             const on = typeFilter === c.key;
             return (
@@ -631,11 +635,11 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                 style={{
                   flex: '1 1 240px',
                   minHeight: 120,
-                  padding: `14px 20px 16px ${i === 0 ? 0 : 20}px`,
-                  background: on ? '#EFEBE3' : 'transparent',
+                  padding: '16px 20px',
+                  background: on ? C.raised : 'transparent',
                   border: 0,
                   borderLeft: i > 0 ? `1px solid ${C.line}` : 0,
-                  boxShadow: on ? `inset 0 -3px 0 ${C.ink}` : 'none',
+                  boxShadow: on ? `inset 0 -3px 0 ${C.gold}` : 'none',
                   color: C.ink,
                 }}
               >
@@ -651,11 +655,11 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                 ) : (
                   <>
                     <span className="flex items-baseline gap-3 mt-1.5">
-                      <span style={{ fontFamily: MONO, fontSize: 46, fontWeight: 500, lineHeight: 1, fontVariantNumeric: 'tabular-nums', color: c.bad ? C.accent : C.ink }}>{c.value}</span>
+                      <span style={{ fontFamily: MONO, fontSize: 46, fontWeight: 600, lineHeight: 1, fontVariantNumeric: 'tabular-nums', color: c.bad ? c.badColor : C.good }}>{c.value}</span>
                       <span style={{ fontFamily: MONO, fontSize: 13 }}>{c.of}</span>
                     </span>
                     <span className="flex flex-wrap gap-x-3.5 mt-1" style={{ fontFamily: MONO, fontSize: 12 }}>
-                      <span style={c.bad ? { color: C.accentText, fontWeight: 600 } : { color: C.slate }}>{c.delta}</span>
+                      <span style={c.bad ? { color: c.badColor, fontWeight: 600 } : { color: C.good }}>{c.delta}</span>
                       <span style={{ color: C.slate }}>goal {c.goal}</span>
                     </span>
                   </>
@@ -663,14 +667,19 @@ export function NeedsActionView(props: NeedsActionViewProps) {
               </button>
             );
           })}
-          <div style={{ flex: '1 1 300px', padding: '14px 0 12px 20px', borderLeft: `1px solid ${C.line}` }}>
+          <div style={{ flex: '1 1 340px', padding: '16px 20px 14px', borderLeft: `1px solid ${C.line}` }}>
             <div className="flex justify-between items-baseline gap-3">
               <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.02em', textTransform: 'uppercase', color: C.muted }}>Where</span>
               <span style={{ fontSize: 11, color: C.muted }}>select a dot</span>
             </div>
             <div style={{ position: 'relative', width: MAP_W, maxWidth: '100%', height: MAP_H, marginTop: 6 }}>
+              <svg width={MAP_W} height={MAP_H} aria-hidden="true" style={{ position: 'absolute', inset: 0 }}>
+                <circle cx={mx(123.6861)} cy={my(13.2548)} r="10" fill="none" stroke="#E6AE46" strokeWidth="1" strokeDasharray="2 2" />
+                <path d={`M ${mx(123.6861)} ${my(13.2548) - 5} l 5 8 l -10 0 z`} fill="#E6AE46" />
+              </svg>
+              <span aria-hidden="true" style={{ position: 'absolute', left: mx(123.6861) - 15, top: my(13.2548) - 24, fontSize: 10, color: '#E6AE46', fontWeight: 600 }}>Mayon</span>
               {mapDots.map(({ l, x, y, label, dim }) => {
-                const size = { Evacuate: 13, Alert: 12, Watch: 10, Advisory: 9, Normal: 6 }[l.currentLevel];
+                const size = { Evacuate: 14, Alert: 13, Watch: 11, Advisory: 10, Normal: 8 }[l.currentLevel];
                 return (
                   <span key={l.id}>
                     <button
@@ -684,13 +693,12 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                         style={{
                           ...levelMark(l.currentLevel, size),
                           borderRadius: '50%',
-                          ...(l.currentLevel === 'Normal' ? { background: '#BDB5A6', border: 0 } : {}),
-                          ...(l.currentLevel === 'Advisory' ? { background: C.paper } : {}),
+                          boxShadow: isLevelAtLeast(l.currentLevel, 'Watch') ? `0 0 0 3px ${ALERT_META[l.currentLevel].surfaceTint}` : undefined,
                         }}
                       />
                     </button>
                     {label && (
-                      <span aria-hidden="true" style={{ position: 'absolute', left: label.left, top: label.top, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', opacity: dim ? 0.3 : 1, pointerEvents: 'none' }}>
+                      <span aria-hidden="true" style={{ position: 'absolute', left: label.left, top: label.top, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', opacity: dim ? 0.3 : 1, pointerEvents: 'none', color: isLevelAtLeast(l.currentLevel, 'Watch') ? ALERT_META[l.currentLevel].textOnDark : '#CBD5E1' }}>
                         {l.name.replace(' City', '')}
                       </span>
                     )}
@@ -699,9 +707,9 @@ export function NeedsActionView(props: NeedsActionViewProps) {
               })}
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1" style={{ fontSize: 11, color: C.muted }}>
-              {(['Alert', 'Watch', 'Advisory', 'Normal'] as AlertLevel[]).map((lv) => (
+              {(['Evacuate', 'Alert', 'Watch', 'Advisory', 'Normal'] as AlertLevel[]).map((lv) => (
                 <span key={lv} className="inline-flex items-center gap-1">
-                  <span aria-hidden="true" style={{ ...levelMark(lv, lv === 'Normal' ? 6 : 8), borderRadius: '50%', ...(lv === 'Normal' ? { background: '#BDB5A6', border: 0 } : {}) }} />
+                  <span aria-hidden="true" style={{ ...levelMark(lv, 8), borderRadius: '50%' }} />
                   {lv}
                 </span>
               ))}
@@ -734,7 +742,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
         <div className="flex flex-col lg:flex-row gap-8 items-stretch lg:items-start">
           <div className="flex flex-col gap-7 min-w-0 order-2 lg:order-1 lg:basis-[65%]">
             {/* Timeline */}
-            <section aria-labelledby="tl-h">
+            <section aria-labelledby="tl-h" style={{ ...card, padding: '16px 20px' }}>
               <div className="flex justify-between items-baseline gap-3" style={{ borderBottom: `1px solid ${C.line}`, paddingBottom: 8 }}>
                 <h2 id="tl-h" style={h2}>What happened in the last {TIMELINE_HOURS} hours</h2>
                 <span style={{ fontSize: 12, color: C.muted }}>{tlEvents.length} events</span>
@@ -753,7 +761,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                             {{ threshold: 'Over the limit', advisory: 'Advisories', station: 'Stations' }[lane]}
                           </div>
                           <div style={{ flex: 1, position: 'relative', height: 62, borderBottom: `1px solid ${C.line}` }}>
-                            <div aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, right: 0, borderLeft: `1px solid ${C.ink}` }} />
+                            <div aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, right: 0, borderLeft: `2px solid ${C.gold}` }} />
                             {tlEvents.filter((e) => e.lane === lane).map((e) => {
                               const note = laneNotes.get(e.id);
                               return (
@@ -764,7 +772,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                                   aria-label={`${phTime(e.at)} ${e.label}`}
                                   style={{ position: 'absolute', top: 10, left: `calc(${xPct(e.at)}% - 9px)`, minWidth: 18, minHeight: 18, padding: 4, background: 'none', border: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}
                                 >
-                                  <span aria-hidden="true" style={{ display: 'block', width: 10, height: 10, boxSizing: 'border-box', ...(e.breach ? { background: C.accent } : { border: `1.5px solid ${C.slate}`, background: C.paper }) }} />
+                                  <span aria-hidden="true" style={{ display: 'block', width: 10, height: 10, boxSizing: 'border-box', borderRadius: 2, ...(e.breach ? { background: C.accent } : { border: `2px solid ${C.slate}`, background: C.surface }) }} />
                                   {note && (
                                     <span style={{ display: 'block', marginTop: note.row ? 18 : 4, fontSize: 11, lineHeight: 1.25, whiteSpace: 'nowrap', textAlign: 'left', color: C.ink, transform: note.right ? 'translateX(calc(-100% + 10px))' : undefined }}>
                                       <span style={{ fontFamily: MONO }}>{phTime(e.at)}</span> {e.label}
@@ -780,7 +788,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                         <div style={{ width: 104, flex: 'none' }} />
                         <div style={{ flex: 1, position: 'relative', height: 30, fontFamily: MONO, fontSize: 11, color: C.muted }}>
                           {Array.from({ length: 7 }, (_, i) => windowStart + i * 2 * 3600_000).map((t, i) => (
-                            <span key={t} style={{ position: 'absolute', top: 6, left: `${(i / 6) * 100}%`, transform: i === 6 ? 'translateX(-100%)' : i === 0 ? undefined : 'translateX(-50%)', color: i === 6 ? C.ink : C.muted, fontWeight: i === 6 ? 600 : 400 }}>
+                            <span key={t} style={{ position: 'absolute', top: 6, left: `${(i / 6) * 100}%`, transform: i === 6 ? 'translateX(-100%)' : i === 0 ? undefined : 'translateX(-50%)', color: i === 6 ? C.gold : C.muted, fontWeight: i === 6 ? 600 : 400 }}>
                               {i === 6 ? 'now' : phTime(t)}
                             </span>
                           ))}
@@ -795,13 +803,13 @@ export function NeedsActionView(props: NeedsActionViewProps) {
               </div>
               <p style={{ margin: '6px 0 0', fontSize: 12, color: C.muted }}>
                 <span style={{ display: 'inline-block', width: 8, height: 8, background: C.accent, verticalAlign: 'middle', marginRight: 6 }} />needs action
-                <span style={{ display: 'inline-block', width: 8, height: 8, border: `1.5px solid ${C.slate}`, boxSizing: 'border-box', verticalAlign: 'middle', margin: '0 6px 0 16px' }} />for information
+                <span style={{ display: 'inline-block', width: 8, height: 8, border: `2px solid ${C.slate}`, boxSizing: 'border-box', verticalAlign: 'middle', margin: '0 6px 0 16px' }} />for information
               </p>
             </section>
 
             {/* Variance table */}
-            <section aria-labelledby="vt-h">
-              <div className="flex justify-between items-baseline gap-3" style={{ paddingBottom: 8, borderBottom: `1px solid ${C.ink}` }}>
+            <section aria-labelledby="vt-h" style={{ ...card, padding: '16px 20px 6px' }}>
+              <div className="flex justify-between items-baseline gap-3" style={{ paddingBottom: 8, borderBottom: `1px solid ${C.line}` }}>
                 <h2 id="vt-h" style={h2}>How close each LGU is to the next level</h2>
                 <span style={{ fontSize: 12, color: C.muted }}>Dashed line in the chart = the limit</span>
               </div>
@@ -834,7 +842,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                         const pts = series.map((v, i) => `${(i * (116 / Math.max(series.length - 1, 1)) + 2).toFixed(0)},${y(v)}`).join(' ');
                         const selected = drawer?.kind === 'lgu' && drawer.id === lgu.id;
                         return (
-                          <tr key={lgu.id} onClick={() => setDrawer({ kind: 'lgu', id: lgu.id })} style={{ cursor: 'pointer', background: selected ? '#EFEBE3' : 'transparent' }}>
+                          <tr key={lgu.id} onClick={() => setDrawer({ kind: 'lgu', id: lgu.id })} className="hover:bg-[#162D48]" style={{ cursor: 'pointer', background: selected ? C.raised : 'transparent' }}>
                             <th scope="row" style={{ ...td, textAlign: 'left', paddingLeft: 0 }}>
                               <button type="button" onClick={(e) => { e.stopPropagation(); setDrawer({ kind: 'lgu', id: lgu.id }); }} style={{ background: 'none', border: 0, padding: 0, fontWeight: 600, color: C.ink, cursor: 'pointer', textAlign: 'left' }}>{lgu.name}</button>
                               <span style={{ display: 'block', fontWeight: 400, fontSize: 11, color: C.muted }}>{ZONE_LABEL[lgu.zone]}</span>
@@ -844,25 +852,22 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                               {m.value} <span style={{ color: C.muted, fontSize: 11 }}>{m.unit}</span>
                             </td>
                             <td style={{ ...td, textAlign: 'right', fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}>
-                              <span style={m.over ? { color: C.accentText, fontWeight: 600 } : undefined}>{Math.abs(m.pct)}% {m.over ? 'over' : 'below'}</span>
+                              <span style={m.over ? { color: ALERT_META[m.limitLevel].textOnDark, fontWeight: 600 } : undefined}>{Math.abs(m.pct)}% {m.over ? 'over' : 'below'}</span>
                               <span style={{ display: 'block', fontSize: 11, color: C.muted }}>{m.limitLevel} limit</span>
                             </td>
                             <td style={{ ...td, paddingLeft: 16 }}>
                               {series.length > 1 ? (
                                 <svg width="120" height="28" viewBox="0 0 120 28" role="img" aria-label={`Rainfall over the last ${series.length} hours, from ${series[0]} to ${series[series.length - 1]} mm/hr; ${m.limitLevel} limit ${m.limit}`}>
-                                  <line x1="0" x2="120" y1={y(m.limit)} y2={y(m.limit)} stroke={C.slate} strokeWidth="1" strokeDasharray="3 3" />
-                                  <polyline points={pts} fill="none" stroke={C.ink} strokeWidth="1.5" />
-                                  <circle cx="118" cy={y(series[series.length - 1])} r="2.5" fill={m.over ? C.accent : C.ink} />
+                                  <line x1="0" x2="120" y1={y(m.limit)} y2={y(m.limit)} stroke={ALERT_META[m.limitLevel].hex} strokeWidth="1" strokeDasharray="3 3" />
+                                  <polyline points={pts} fill="none" stroke={C.slate} strokeWidth="1.5" />
+                                  <circle cx="118" cy={y(series[series.length - 1])} r="2.5" fill={m.over ? ALERT_META[m.limitLevel].hex : C.slate} />
                                 </svg>
                               ) : (
                                 <span style={{ fontSize: 11, color: C.muted }}>No history for this reading</span>
                               )}
                             </td>
                             <td style={{ ...td, paddingRight: 0 }}>
-                              <span className="inline-flex items-center gap-2" style={{ fontWeight: 600 }}>
-                                <span aria-hidden="true" style={levelMark(lgu.currentLevel)} />
-                                {lgu.currentLevel}
-                              </span>
+                              <AlertLevelTag level={lgu.currentLevel} size="sm" />
                             </td>
                           </tr>
                         );
@@ -879,7 +884,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
           </div>
 
           {/* Triage queue */}
-          <aside aria-labelledby="tq-h" className="min-w-0 order-1 lg:order-2 lg:basis-[35%]" style={{ borderTop: `1px solid ${C.ink}` }}>
+          <aside aria-labelledby="tq-h" className="min-w-0 order-1 lg:order-2 lg:basis-[35%]" style={{ ...card, padding: '4px 20px 16px' }}>
             <div className="flex justify-between items-baseline gap-3" style={{ padding: '12px 0 10px', borderBottom: `1px solid ${C.line}` }}>
               <h2 id="tq-h" style={h2}>To do</h2>
               <span style={{ fontFamily: MONO, fontSize: 12, color: C.muted }}>
@@ -899,7 +904,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                 const late = left < 0;
                 return (
                   <div key={t.id} className="flex gap-3 items-start" style={{ padding: '12px 0', borderBottom: `1px solid ${C.line}` }}>
-                    <span aria-hidden="true" style={{ flex: 'none', width: 8, height: 8, marginTop: 6, boxSizing: 'border-box', ...(late || t.title.startsWith('Issue Alert') || t.title.startsWith('Issue Evacuate') ? { background: C.accent } : { border: `1.5px solid ${C.slate}` }) }} />
+                    <span aria-hidden="true" style={{ flex: 'none', width: 8, height: 8, marginTop: 6, boxSizing: 'border-box', borderRadius: 2, ...(late || t.title.startsWith('Issue Alert') || t.title.startsWith('Issue Evacuate') ? { background: C.accent } : { border: `2px solid ${C.slate}` }) }} />
                     <button type="button" onClick={() => setDrawer({ kind: 'task', id: t.id })} className="flex-1 min-w-0 text-left cursor-pointer" style={{ background: 'none', border: 0, padding: 0, color: C.ink }}>
                       <span style={{ display: 'block', fontWeight: 600, lineHeight: 1.3 }}>{t.title}</span>
                       <span style={{ display: 'block', fontSize: 12, color: C.muted, marginTop: 2 }}>{t.owner}</span>
@@ -907,7 +912,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                         {late ? `${duration(left)} late · was due ${phTime(t.due)}` : `${duration(left)} left · due ${phTime(t.due)}`}
                       </span>
                     </button>
-                    <button type="button" onClick={() => resolveTask(t.id)} aria-label={`Mark done: ${t.title}`} style={{ flex: 'none', minHeight: 34, padding: '0 10px', background: 'transparent', border: `1px solid ${C.ink}`, borderRadius: 2, fontSize: 12, fontWeight: 600, color: C.ink, cursor: 'pointer' }}>
+                    <button type="button" onClick={() => resolveTask(t.id)} aria-label={`Mark done: ${t.title}`} style={{ flex: 'none', minHeight: 34, padding: '0 10px', background: C.raised, border: '1px solid rgba(91, 152, 195, 0.45)', borderRadius: 8, fontSize: 12, fontWeight: 600, color: C.ink, cursor: 'pointer' }}>
                       Done
                     </button>
                   </div>
@@ -923,8 +928,8 @@ export function NeedsActionView(props: NeedsActionViewProps) {
             )}
             {!loading && shownTasks.length === 0 && (
               <div style={{ padding: '36px 0 28px', borderBottom: `1px solid ${C.line}` }}>
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={C.slate} strokeWidth="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></svg>
-                <p style={{ margin: '10px 0 4px', fontFamily: SERIF, fontSize: 22 }}>All clear</p>
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke={C.good} strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></svg>
+                <p style={{ margin: '10px 0 4px', fontFamily: SERIF, fontSize: 22, fontWeight: 700, color: C.good }}>All clear</p>
                 <p style={{ margin: 0, color: C.muted, maxWidth: 320 }}>
                   {openTasks.length === 0
                     ? `No LGU at Watch or higher, every advisory up to date, and ${sensorNodes.length - offlineNodes.length} of ${sensorNodes.length} stations reporting.`
@@ -942,7 +947,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
       {/* Detail drawer */}
       {drawer && drawerLgu && (
         <>
-          <div onClick={() => setDrawer(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(23,25,28,0.18)', zIndex: 40 }} />
+          <div onClick={() => setDrawer(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.55)', zIndex: 40 }} />
           <aside role="dialog" aria-modal="true" aria-labelledby="dr-h" style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 'min(440px, 100%)', background: C.surface, borderLeft: `1px solid ${C.line}`, zIndex: 41, overflowY: 'auto', boxSizing: 'border-box', padding: '22px 26px 32px' }}>
             <div className="flex justify-between items-start gap-3">
               <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.03em', color: C.muted }}>
@@ -952,13 +957,14 @@ export function NeedsActionView(props: NeedsActionViewProps) {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
             </div>
-            <h2 id="dr-h" style={{ margin: '4px 0 6px', fontFamily: SERIF, fontSize: 26, fontWeight: 500, lineHeight: 1.15 }}>
+            <div style={{ marginTop: 6 }}><AlertLevelTag level={drawerLgu.currentLevel} size="sm" /></div>
+            <h2 id="dr-h" style={{ margin: '8px 0 6px', fontFamily: SERIF, fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>
               {drawerEvent ? drawerEvent.label : drawer.kind === 'task' && drawerTask ? drawerTask.title : `${drawerLgu.name} · ${drawerLgu.currentLevel}`}
             </h2>
             <p style={{ margin: '0 0 14px', color: C.muted }}>{drawer.kind === 'task' && drawerTask ? drawerTask.owner : drawerLgu.dominantHazard}</p>
             <div style={{ borderTop: `1px solid ${C.line}`, padding: '10px 0 12px' }}>
-              <p style={{ margin: '0 0 6px' }}><span style={{ fontSize: 11, fontWeight: 600, color: C.muted, marginRight: 8 }}>EN</span>{drawerLgu.headlineEn}</p>
-              <p lang="fil" style={{ margin: 0 }}><span style={{ fontSize: 11, fontWeight: 600, color: C.muted, marginRight: 8 }}>FIL</span>{drawerLgu.headlineFil}</p>
+              <p style={{ margin: '0 0 6px' }}><span style={{ fontSize: 11, fontWeight: 700, color: C.slate, marginRight: 8 }}>EN</span>{drawerLgu.headlineEn}</p>
+              <p lang="fil" style={{ margin: 0 }}><span style={{ fontSize: 11, fontWeight: 700, color: C.slate, marginRight: 8 }}>FIL</span>{drawerLgu.headlineFil}</p>
             </div>
             <dl className="grid grid-cols-2" style={{ margin: 0, borderTop: `1px solid ${C.line}` }}>
               {(() => {
@@ -987,9 +993,9 @@ export function NeedsActionView(props: NeedsActionViewProps) {
             <p style={{ margin: 0 }}>{drawerTask ? drawerTask.action : 'No open action for this LGU. Keep monitoring.'}</p>
             <div className="flex flex-wrap gap-2 mt-6">
               {drawerTask && !resolved.includes(drawerTask.id) && (
-                <button type="button" onClick={() => resolveTask(drawerTask.id)} style={{ minHeight: 40, padding: '0 16px', background: C.ink, color: C.paper, border: 0, borderRadius: 2, fontWeight: 600, cursor: 'pointer' }}>Mark done</button>
+                <button type="button" onClick={() => resolveTask(drawerTask.id)} style={{ minHeight: 40, padding: '0 16px', background: C.raised, color: C.ink, border: '1px solid rgba(91, 152, 195, 0.45)', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}>Mark done</button>
               )}
-              <button type="button" onClick={() => props.onSelectLgu(drawerLgu.id)} style={{ minHeight: 40, padding: '0 14px', border: `1px solid ${C.ink}`, borderRadius: 2, background: 'transparent', color: C.ink, fontWeight: 600, cursor: 'pointer' }}>
+              <button type="button" onClick={() => props.onSelectLgu(drawerLgu.id)} style={{ minHeight: 40, padding: '0 16px', border: 0, borderRadius: 8, background: C.gold, color: '#000', fontWeight: 600, cursor: 'pointer' }}>
                 Open {drawerLgu.name} to issue advisory
               </button>
             </div>
@@ -1000,8 +1006,8 @@ export function NeedsActionView(props: NeedsActionViewProps) {
       {/* Command palette */}
       {paletteOpen && (
         <>
-          <div onClick={() => setPaletteOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(23,25,28,0.22)', zIndex: 50 }} />
-          <div role="dialog" aria-modal="true" aria-label="Command palette" style={{ position: 'fixed', top: '12vh', left: '50%', transform: 'translateX(-50%)', width: 'min(560px, calc(100% - 32px))', background: C.surface, border: '1px solid #CFC8BB', zIndex: 51, boxShadow: '0 18px 40px rgba(23,25,28,0.14)' }}>
+          <div onClick={() => setPaletteOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.55)', zIndex: 50 }} />
+          <div role="dialog" aria-modal="true" aria-label="Command palette" style={{ position: 'fixed', top: '12vh', left: '50%', transform: 'translateX(-50%)', width: 'min(560px, calc(100% - 32px))', background: C.surface, border: '1px solid rgba(91, 152, 195, 0.45)', borderRadius: 12, overflow: 'hidden', zIndex: 51, boxShadow: '0 18px 40px rgba(0, 0, 0, 0.45)' }}>
             <label htmlFor="cmdk" className="sr-only">Search commands</label>
             <input
               id="cmdk"
@@ -1017,7 +1023,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
             />
             <div style={{ maxHeight: 340, overflowY: 'auto', padding: '6px 0' }}>
               {shownCommands.map((c) => (
-                <button key={c.label} type="button" onClick={() => runCommand(c)} className="w-full flex justify-between items-center gap-3 text-left cursor-pointer hover:bg-[#EFEBE3]" style={{ minHeight: 40, padding: '0 16px', background: 'none', border: 0, color: C.ink }}>
+                <button key={c.label} type="button" onClick={() => runCommand(c)} className="w-full flex justify-between items-center gap-3 text-left cursor-pointer hover:bg-[#162D48]" style={{ minHeight: 40, padding: '0 16px', background: 'none', border: 0, color: C.ink }}>
                   <span>{c.label}</span>
                   <span style={{ fontSize: 11, color: C.muted }}>{c.group}</span>
                 </button>

@@ -157,6 +157,7 @@ export function AdminDashboardView({
         activePage="admin"
         subtitle="Provincial Operations Center · All 18 LGUs"
         onNavigateAdmin={() => {}}
+        onNavigateActions={onOpenActions}
         onNavigateRegistry={onOpenRegistry}
         onLaunchLedwall={onLaunchLedwall}
         onSignOut={onSignOut}
@@ -185,15 +186,6 @@ export function AdminDashboardView({
             data-tour="header-actions"
             className={`flex flex-wrap items-center gap-3 ${spotlightRing('header-actions')}`}
           >
-            {onOpenActions && (
-              <button
-                type="button"
-                onClick={onOpenActions}
-                className="inline-flex items-center gap-2 px-4 min-h-[42px] rounded-lg bg-[#F7F5F0] hover:bg-white text-[#17191C] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <span>Needs action</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={() => setGuideOpen((prev) => !prev)}
