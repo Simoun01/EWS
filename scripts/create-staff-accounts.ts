@@ -4,7 +4,7 @@
  *   npm run accounts:create                       all 19 accounts
  *   npm run accounts:create -- pdrrmo.admin       only the named account(s) (password reset)
  *
- * Writes three files to private/ (git-ignored, never commit or upload them):
+ * Writes these files to private/ (git-ignored, never commit or upload them):
  *   staff-credentials.private.csv   usernames + plain-text passwords to hand out
  *   staff-passwords.sql             hashes only: run in the Supabase SQL Editor
  *   staff-hashes.local.json         hashes only: lets `npm run dev` sign in without Supabase
@@ -17,6 +17,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { buildInitialData } from '../src/data/albaySeed.js';
 import { hashPassword } from '../server/auth.js';
+import { exportStaffSeed } from './export-staff-seed.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.resolve(__dirname, '../private');
@@ -110,3 +111,12 @@ console.log(`Created passwords for ${issued.length} account(s). Files in private
 console.log('  staff-credentials.private.csv  <- hand these out, then delete the file');
 console.log('  staff-passwords.sql            <- run in Supabase SQL Editor');
 console.log('  staff-hashes.local.json        <- used by npm run dev when Supabase is not set');
+
+// Keep the internal sheet and combined seed in step with the new passwords
+try {
+  exportStaffSeed();
+  console.log('  staff-accounts.internal.md     <- usernames + passwords by Admin / Cities / Municipalities');
+  console.log('  staff-accounts.seed.sql        <- one-step SQL seed for all staff logins');
+} catch (err) {
+  console.warn(`Skipped internal export: ${err instanceof Error ? err.message : err}`);
+}

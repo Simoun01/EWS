@@ -11,14 +11,15 @@
  *   SUPABASE_URL               Supabase project URL
  *   SUPABASE_SERVICE_ROLE_KEY  server-only key used to read password hashes
  *
- * For local development without Supabase, the server falls back to
- * private/staff-hashes.local.json written by `npm run accounts:create`.
+ * Without Supabase (trial mode), the server checks passwords against
+ * server/staffSeed.ts, the internal seed of password HASHES written by
+ * `npm run accounts:create` / `npm run accounts:export`. No plain-text
+ * passwords are ever stored in the code.
  */
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
 import type express from 'express';
 import type { StaffAccount } from '../src/types/ews.js';
+import { STAFF_SEED } from './staffSeed.js';
 
 // ---------------------------------------------------------------------
 // Password hashing (scrypt, Node built-in)
@@ -54,7 +55,7 @@ const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
 // ---------------------------------------------------------------------
 // Account lookup
 // ---------------------------------------------------------------------
-interface StaffRow {
+export interface StaffRow {
   id: string;
   username: string;
   display_name: string;
@@ -72,11 +73,9 @@ function supabaseConfig() {
   return url && key ? { url, key } : null;
 }
 
-const LOCAL_HASH_FILE = path.resolve(process.cwd(), 'private/staff-hashes.local.json');
-
-export function authBackend(): 'supabase' | 'local-file' | 'none' {
+export function authBackend(): 'supabase' | 'seed-file' | 'none' {
   if (supabaseConfig()) return 'supabase';
-  if (!process.env.VERCEL && fs.existsSync(LOCAL_HASH_FILE)) return 'local-file';
+  if (STAFF_SEED.length > 0) return 'seed-file';
   return 'none';
 }
 
@@ -94,9 +93,8 @@ async function findStaff(username: string): Promise<StaffRow | null> {
     const rows = (await res.json()) as StaffRow[];
     return rows[0] ?? null;
   }
-  if (authBackend() === 'local-file') {
-    const rows = JSON.parse(fs.readFileSync(LOCAL_HASH_FILE, 'utf8')) as StaffRow[];
-    return rows.find((r) => r.username === username) ?? null;
+  if (authBackend() === 'seed-file') {
+    return STAFF_SEED.find((r) => r.username === username) ?? null;
   }
   return null;
 }
@@ -209,7 +207,7 @@ export function registerAuthRoutes(app: express.Express) {
     }
     if (authBackend() === 'none') {
       return res.status(503).json({
-        error: 'Sign-in is not configured: connect Supabase (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY).',
+        error: 'Sign-in is not configured: no staff accounts. Run npm run accounts:create.',
       });
     }
 
