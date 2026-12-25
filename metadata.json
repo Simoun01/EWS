@@ -1,0 +1,6 @@
+{
+  "name": "Albay Early Warning System",
+  "description": "Disaster early-warning monitoring dashboard for the Province of Albay, Philippines, with 3D terrain simulation, LEDWALL broadcast mode, public SMS registration, and AI-assisted bilingual advisory drafting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

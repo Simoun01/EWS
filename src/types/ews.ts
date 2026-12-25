@@ -1,0 +1,202 @@
+export type AlertLevel = 'Normal' | 'Advisory' | 'Watch' | 'Alert' | 'Evacuate';
+
+export type HazardZone = 'mayon_ring' | 'coastal' | 'inland_upland';
+
+export type LguType = 'city' | 'municipality';
+
+export type MetricKey = 'rainfall' | 'waterLevel' | 'seismic' | 'wind';
+
+export type AlertStatus = 'Active' | 'Updated' | 'Stand-down';
+
+export interface Threshold {
+  metric: MetricKey;
+  advisory: number;
+  watch: number;
+  alert: number;
+  evacuate: number;
+  unit: string;
+  label: string;
+}
+
+export interface Reading {
+  metric: MetricKey;
+  value: number;
+  unit: string;
+  timestamp: string;
+}
+
+export interface SeismicEvent {
+  id: string;
+  mag: number;
+  place: string;
+  depthKm: number;
+  distanceKm: number;
+  time: string;
+  url: string;
+}
+
+export interface Lgu {
+  id: string;
+  name: string;
+  type: LguType;
+  lat: number;
+  lng: number;
+  zone: HazardZone;
+  hazardProfile: string[];
+  hasSeismic: boolean;
+  currentLevel: AlertLevel;
+  dominantHazard: string;
+  readings: Record<MetricKey, number>;
+  rainfallHistory: Reading[];
+  lastUpdated: string;
+  headlineEn: string;
+  headlineFil: string;
+  // Live telemetry provenance details
+  riverDischargeM3s?: number | null;
+  riverSource?: 'GloFAS discharge' | 'Open-Meteo runoff model';
+  windGustsKph?: number;
+  humidityPct?: number;
+  pressureHpa?: number;
+  soilMoisture?: number;
+  rainfall24hMm?: number;
+  dataSourceLabel?: string;
+}
+
+export interface Barangay {
+  id: string;
+  lguId: string;
+  name: string;
+  population: number;
+  status: AlertLevel;
+  exposureNote: string;
+}
+
+export interface SensorNode {
+  id: string;
+  lguId: string;
+  type: 'Rain Gauge' | 'Water Level' | 'Seismic (RSAM)' | 'Anemometer' | 'Siren Relay';
+  location: string;
+  lastSeen: string;
+  battery: number | null;
+  signal: number | null;
+  online: boolean;
+  source: string;
+}
+
+export interface Subscriber {
+  id: string;
+  name?: string;
+  phone: string;
+  lguId: string;
+  barangayId: string;
+  minLevel: AlertLevel;
+  createdAt: string;
+}
+
+export interface AlertRecord {
+  id: string;
+  lguId: string;
+  barangay: string;
+  level: AlertLevel;
+  trigger: string;
+  advisoryText: string;
+  advisoryTextFil?: string;
+  smsText?: string;
+  issuedBy: string;
+  timestamp: string;
+  status: AlertStatus;
+}
+
+export interface SmsLog {
+  id: string;
+  subscriberId: string;
+  phone: string;
+  lguId: string;
+  text: string;
+  timestamp: string;
+  status: 'Pilot - Logged (No SMS Gateway)' | 'Queued';
+}
+
+export interface SirenLog {
+  id: string;
+  nodeId: string;
+  lguId: string;
+  level: AlertLevel;
+  triggeredBy: string;
+  timestamp: string;
+}
+
+export interface StaffAccount {
+  id: string;
+  username: string;
+  displayName: string;
+  role: 'admin' | 'lgu';
+  lguId?: string;
+  group: 'Provincial' | 'Component cities' | 'Municipalities';
+  office: string;
+}
+
+export interface AgencyFeedItem {
+  id: string;
+  agency: 'Open-Meteo' | 'USGS' | 'GDACS' | 'GloFAS';
+  title: string;
+  summary: string;
+  severity: AlertLevel;
+  updatedAt: string;
+  url?: string;
+}
+
+export interface LiveTelemetryResponse {
+  fetchedAt: string;
+  cacheHit: boolean;
+  sources: {
+    openMeteo: 'ok' | 'error';
+    glofas: 'ok' | 'error';
+    usgs: 'ok' | 'error';
+    gdacs: 'ok' | 'error';
+  };
+  errors: string[];
+  seismicIndexRsam: number;
+  seismicEvents: SeismicEvent[];
+  feeds: AgencyFeedItem[];
+  lguTelemetry: Record<
+    string,
+    {
+      rainfall: number;
+      waterLevel: number;
+      seismic: number;
+      wind: number;
+      windGustsKph: number;
+      humidityPct: number;
+      pressureHpa: number;
+      soilMoisture: number;
+      rainfall24hMm: number;
+      riverDischargeM3s: number | null;
+      riverSource: 'GloFAS discharge' | 'Open-Meteo runoff model';
+      rainfallHistory: Reading[];
+      observedAt: string;
+    }
+  >;
+}
+
+export interface GeminiRiskResult {
+  lguId: string;
+  level: AlertLevel;
+  reason: string;
+  likelyToCross: string;
+  generatedAt: string;
+  toolUsed?: string;
+}
+
+export interface GeminiAdvisoryResult {
+  lguId: string;
+  barangay: string;
+  hazard: string;
+  level: AlertLevel;
+  english: string;
+  filipino: string;
+  standDownEnglish: string;
+  standDownFilipino: string;
+  sms: string;
+  generatedAt: string;
+}

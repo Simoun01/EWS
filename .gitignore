@@ -1,0 +1,17 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Staff credentials and password hashes (npm run accounts:create)
+private/
+
+# AI Studio working files (screenshots, logs)
+.aistudio/
+
+# Vercel CLI
+.vercel/
