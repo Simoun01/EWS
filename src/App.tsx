@@ -10,6 +10,8 @@ import type {
   AlertRecord,
   AlertStatus,
   Barangay,
+  ExceptionEvent,
+  FeedSources,
   Lgu,
   SeismicEvent,
   SensorNode,
@@ -36,6 +38,7 @@ import {
 import { LoginView } from './components/LoginView';
 import { PublicRegisterView } from './components/PublicRegisterView';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { NeedsActionView } from './components/NeedsActionView';
 import { LguOperatorView } from './components/LguOperatorView';
 import { RegistryView } from './components/RegistryView';
 import { LedwallView } from './components/LedwallView';
@@ -45,6 +48,7 @@ type RouteState =
   | { page: 'register' }
   | { page: 'ledwall' }
   | { page: 'admin' }
+  | { page: 'actions' }
   | { page: 'registry' }
   | { page: 'lgu'; lguId: string };
 
@@ -53,6 +57,7 @@ const STORAGE_KEYS = {
   alerts: 'albay_ews_alerts_v2',
   smsLogs: 'albay_ews_sms_logs_v2',
   sirenLogs: 'albay_ews_siren_logs_v2',
+  exceptionLog: 'albay_ews_exception_log_v1',
 };
 
 function readStoredArray<T>(key: string): T[] {
@@ -80,6 +85,7 @@ function parseHashRoute(): RouteState {
   if (hash === '/register' || hash === 'register') return { page: 'register' };
   if (hash === '/registry' || hash === 'registry') return { page: 'registry' };
   if (hash === '/admin' || hash === 'admin') return { page: 'admin' };
+  if (hash === '/actions' || hash === 'actions') return { page: 'actions' };
   if (hash.startsWith('/lgu/')) {
     const id = hash.slice('/lgu/'.length);
     if (id) return { page: 'lgu', lguId: id };
@@ -92,6 +98,7 @@ function writeHashRoute(route: RouteState) {
   if (route.page === 'register') target = '#/register';
   else if (route.page === 'ledwall') target = '#/ledwall';
   else if (route.page === 'admin') target = '#/admin';
+  else if (route.page === 'actions') target = '#/actions';
   else if (route.page === 'registry') target = '#/registry';
   else if (route.page === 'lgu') target = `#/lgu/${route.lguId}`;
   if (window.location.hash !== target) {
@@ -126,6 +133,13 @@ export default function App() {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncLoading, setSyncLoading] = useState<boolean>(true);
   const [syncError, setSyncError] = useState<string>('');
+  const [feedSources, setFeedSources] = useState<FeedSources | null>(null);
+  // Level changes and station outages seen this session (last 24 h kept)
+  const [exceptionLog, setExceptionLog] = useState<ExceptionEvent[]>(() =>
+    readStoredArray<ExceptionEvent>(STORAGE_KEYS.exceptionLog)
+  );
+  const lastLevelsRef = useRef<Map<string, AlertLevel> | null>(null);
+  const lastNodeStateRef = useRef<Map<string, boolean> | null>(null);
 
   const [currentUser, setCurrentUser] = useState<StaffAccount | null>(null);
   // True until the server has told us whether a staff session cookie exists
@@ -148,6 +162,41 @@ export default function App() {
   useEffect(() => {
     writeStoredArray(STORAGE_KEYS.sirenLogs, sirenLogs);
   }, [sirenLogs]);
+  useEffect(() => {
+    writeStoredArray(STORAGE_KEYS.exceptionLog, exceptionLog);
+  }, [exceptionLog]);
+
+  // Record level changes and station outages after each live sync
+  useEffect(() => {
+    if (!lastSyncedAt) return;
+    const events: ExceptionEvent[] = [];
+    const stamp = lastSyncedAt;
+    const prevLevels = lastLevelsRef.current;
+    for (const l of lgus) {
+      const before = prevLevels?.get(l.id);
+      if (prevLevels ? before !== undefined && before !== l.currentLevel : l.currentLevel !== 'Normal') {
+        events.push({ id: `lvl-${l.id}-${stamp}`, kind: 'level', lguId: l.id, timestamp: stamp, from: before ?? 'Normal', to: l.currentLevel });
+      }
+    }
+    lastLevelsRef.current = new Map(lgus.map((l) => [l.id, l.currentLevel]));
+    const prevNodes = lastNodeStateRef.current;
+    for (const n of nodes) {
+      if (n.type === 'Siren Relay') continue;
+      const before = prevNodes?.get(n.id);
+      if (prevNodes ? before !== undefined && before !== n.online : !n.online) {
+        events.push({ id: `stn-${n.id}-${stamp}`, kind: 'station', lguId: n.lguId, nodeId: n.id, timestamp: stamp, online: n.online });
+      }
+    }
+    lastNodeStateRef.current = new Map(nodes.map((n) => [n.id, n.online]));
+    if (events.length) {
+      const cutoff = Date.now() - 24 * 3600_000;
+      setExceptionLog((prev) => {
+        const seen = new Set(prev.map((e) => e.id));
+        return [...events.filter((e) => !seen.has(e.id)), ...prev].filter((e) => new Date(e.timestamp).getTime() >= cutoff);
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastSyncedAt]);
 
   const navigate = useCallback((next: RouteState) => {
     setRoute((prev) => {
@@ -175,6 +224,7 @@ export default function App() {
       setAgencyFeeds(live.feeds);
       setSeismicEvents(live.seismicEvents);
       setLastSyncedAt(live.fetchedAt);
+      setFeedSources(live.sources);
 
       if (live.errors.length > 0 && live.sources.openMeteo === 'error') {
         setSyncError(live.errors.join(' · '));
@@ -284,7 +334,7 @@ export default function App() {
       const account = await loginStaff(username, password);
       setCurrentUser(account);
       if (account.role === 'admin') {
-        navigate({ page: 'admin' });
+        navigate({ page: 'actions' });
       } else if (account.lguId) {
         navigate({ page: 'lgu', lguId: account.lguId });
       }
@@ -419,6 +469,7 @@ export default function App() {
             navigate(
               currentUser.role === 'admin'
                 ? previousRoute.page === 'admin' ||
+                  previousRoute.page === 'actions' ||
                   previousRoute.page === 'lgu' ||
                   previousRoute.page === 'registry'
                   ? previousRoute
@@ -523,6 +574,30 @@ export default function App() {
     );
   }
 
+  if (route.page === 'actions') {
+    return (
+      <NeedsActionView
+        currentUser={currentUser}
+        lgus={lgus}
+        barangays={barangays}
+        nodes={nodes}
+        alerts={alerts}
+        subscribers={subscribers}
+        exceptionLog={exceptionLog}
+        feedSources={feedSources}
+        lastSyncedAt={lastSyncedAt}
+        syncLoading={syncLoading}
+        syncError={syncError}
+        onRefreshFeeds={() => syncLiveTelemetry(true)}
+        onSelectLgu={(lguId) => navigate({ page: 'lgu', lguId })}
+        onOpenOverview={() => navigate({ page: 'admin' })}
+        onOpenRegistry={() => navigate({ page: 'registry' })}
+        onLaunchLedwall={() => navigate({ page: 'ledwall' })}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
   return (
     <AdminDashboardView
       currentUser={currentUser}
@@ -538,6 +613,7 @@ export default function App() {
       onRefreshFeeds={() => syncLiveTelemetry(true)}
       onSelectLgu={(lguId) => navigate({ page: 'lgu', lguId })}
       onOpenRegistry={() => navigate({ page: 'registry' })}
+      onOpenActions={() => navigate({ page: 'actions' })}
       onLaunchLedwall={() => navigate({ page: 'ledwall' })}
       onSignOut={handleSignOut}
     />

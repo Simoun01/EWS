@@ -117,6 +117,20 @@ export interface SmsLog {
   status: 'Pilot - Logged (No SMS Gateway)' | 'Queued';
 }
 
+/** Session log of level changes and station outages, used by the Needs action timeline. */
+export interface ExceptionEvent {
+  id: string;
+  kind: 'level' | 'station';
+  lguId: string;
+  timestamp: string;
+  from?: AlertLevel;
+  to?: AlertLevel;
+  nodeId?: string;
+  online?: boolean;
+}
+
+export type FeedSources = LiveTelemetryResponse['sources'];
+
 export interface SirenLog {
   id: string;
   nodeId: string;
