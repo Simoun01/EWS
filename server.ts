@@ -880,6 +880,8 @@ app.get('/api/health', (_req, res) => {
     cacheWarm: Boolean(liveCache),
     authBackend: authBackend(),
     sessionSecretConfigured: (process.env.SESSION_SECRET?.trim().length ?? 0) >= 32,
+    sessionSecretLength: process.env.SESSION_SECRET?.trim().length ?? 0,
+    deployment: process.env.VERCEL_ENV ?? 'local',
   });
 });
 

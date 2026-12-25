@@ -203,7 +203,12 @@ export function canActOnLgu(staff: StaffAccount | undefined, lguId: unknown): bo
 export function registerAuthRoutes(app: express.Express) {
   app.post('/api/auth/login', async (req, res) => {
     if (!secret()) {
-      return res.status(503).json({ error: 'Sign-in is not configured: SESSION_SECRET is missing.' });
+      const len = process.env.SESSION_SECRET?.trim().length ?? 0;
+      return res.status(503).json({
+        error: len
+          ? `Sign-in is not configured: SESSION_SECRET is only ${len} characters; it needs 32 or more.`
+          : 'Sign-in is not configured: SESSION_SECRET is missing on this deployment. Add it in Vercel and redeploy.',
+      });
     }
     if (authBackend() === 'none') {
       return res.status(503).json({
