@@ -54,6 +54,11 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+/** Provider details stay in the server logs; the browser only sees the feed's generic name. */
+function logFeedFailure(feed: string, result: PromiseSettledResult<unknown>) {
+  console.error(`[feeds] ${feed} feed failed:`, result.status === 'rejected' ? result.reason : 'empty response');
+}
+
 async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 8000): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -148,10 +153,10 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
     'https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=TC;FL;VO;EQ&limit=20';
 
   const sources: LiveTelemetryResponse['sources'] = {
-    openMeteo: 'error',
-    glofas: 'error',
-    usgs: 'error',
-    gdacs: 'error',
+    weather: 'error',
+    river: 'error',
+    seismic: 'error',
+    regional: 'error',
   };
   const errors: string[] = [];
 
@@ -169,9 +174,10 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
         : [weatherRes.value]
       : [];
   if (weatherRes.status === 'fulfilled' && weatherEntries.length > 0) {
-    sources.openMeteo = 'ok';
+    sources.weather = 'ok';
   } else {
-    errors.push(`Open-Meteo unavailable: ${weatherRes.status === 'rejected' ? String(weatherRes.reason) : 'empty'}`);
+    logFeedFailure('weather', weatherRes);
+    errors.push('Weather feed unavailable');
   }
 
   const floodEntries: FloodEntry[] =
@@ -181,28 +187,28 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
         : [floodRes.value]
       : [];
   if (floodRes.status === 'fulfilled' && floodEntries.length > 0) {
-    sources.glofas = 'ok';
+    sources.river = 'ok';
   } else {
-    errors.push(`GloFAS Flood API unavailable: ${floodRes.status === 'rejected' ? String(floodRes.reason) : 'empty'}`);
+    logFeedFailure('river', floodRes);
+    errors.push('River feed unavailable');
   }
 
   let seismicEvents: SeismicEvent[] = [];
   let seismicIndexRsam = 0;
   if (usgsRes.status === 'fulfilled') {
-    sources.usgs = 'ok';
+    sources.seismic = 'ok';
     const nowMs = Date.now();
-    seismicEvents = (usgsRes.value.features ?? []).map((f) => {
+    seismicEvents = (usgsRes.value.features ?? []).map((f, i) => {
       const coords = f.geometry?.coordinates ?? [MAYON_COORDS.lng, MAYON_COORDS.lat, 10];
       const distKm = haversineKm(MAYON_COORDS.lat, MAYON_COORDS.lng, coords[1], coords[0]);
       const eventTimeMs = f.properties.time ?? nowMs;
       return {
-        id: f.id,
+        id: `eq-${f.properties.time ?? nowMs}-${i}`,
         mag: Number((f.properties.mag ?? 0).toFixed(1)),
         place: f.properties.place ?? 'Bicol Region, Philippines',
         depthKm: Number((coords[2] ?? 0).toFixed(1)),
         distanceKm: Math.round(distKm),
         time: new Date(eventTimeMs).toISOString(),
-        url: f.properties.url ?? 'https://earthquake.usgs.gov/',
       };
     });
 
@@ -215,7 +221,8 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
     }
     seismicIndexRsam = Number(Math.min(95, rawEnergy * 0.48).toFixed(1));
   } else {
-    errors.push(`USGS Earthquakes unavailable: ${String(usgsRes.reason)}`);
+    logFeedFailure('earthquake', usgsRes);
+    errors.push('Earthquake feed unavailable');
   }
 
   const lguTelemetry: LiveTelemetryResponse['lguTelemetry'] = {};
@@ -264,13 +271,13 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
       .find((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
     let waterLevelM: number;
-    let riverSource: 'GloFAS discharge' | 'Open-Meteo runoff model';
+    let riverSource: 'River discharge model' | 'Runoff model';
     if (latestDischarge !== undefined) {
-      riverSource = 'GloFAS discharge';
+      riverSource = 'River discharge model';
       // Transparent logarithmic baseline conversion from discharge (m³/s) to relative gauge stage (m)
       waterLevelM = Number(Math.min(5.5, 0.35 + Math.log10(1 + latestDischarge) * 1.15).toFixed(2));
     } else {
-      riverSource = 'Open-Meteo runoff model';
+      riverSource = 'Runoff model';
       // Derived from real 24h accumulated rainfall + live soil saturation on coastal cells
       waterLevelM = Number(
         Math.min(5.5, 0.2 + soilMoisture * 1.35 + rainfall24hMm * 0.045 + rainRateMmHr * 0.06).toFixed(2)
@@ -333,50 +340,47 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
 
   // Build real agency feeds from Open-Meteo, USGS, and GDACS
   const feeds: AgencyFeedItem[] = [];
-  if (sources.openMeteo === 'ok') {
+  if (sources.weather === 'ok') {
     const worstMetricSeverity =
       scoreMetric(maxRain, DEFAULT_THRESHOLDS.rainfall) === 'Normal'
         ? scoreMetric(maxWind, DEFAULT_THRESHOLDS.wind)
         : scoreMetric(maxRain, DEFAULT_THRESHOLDS.rainfall);
 
     feeds.push({
-      id: 'live-open-meteo',
-      agency: 'Open-Meteo',
+      id: 'live-weather',
+      agency: 'Weather feed',
       title: 'Albay Live Weather Snapshot',
       summary: `Peak rain rate ${maxRain.toFixed(1)} mm/hr (${maxRainLgu || 'Albay'}); peak sustained wind ${maxWind.toFixed(1)} kph (${maxWindLgu || 'Albay'}).`,
       severity: worstMetricSeverity,
       updatedAt: fetchedAt,
-      url: 'https://open-meteo.com/',
     });
   }
 
-  if (sources.usgs === 'ok') {
+  if (sources.seismic === 'ok') {
     if (seismicEvents.length > 0) {
       const top = seismicEvents[0];
       feeds.push({
-        id: `usgs-${top.id}`,
-        agency: 'USGS',
+        id: `quake-${top.id}`,
+        agency: 'Earthquake feed',
         title: `M${top.mag.toFixed(1)} — ${top.place}`,
         summary: `Depth ${top.depthKm} km · ${top.distanceKm} km from Mayon Volcano. Official volcano alert levels come from PHIVOLCS.`,
         severity: top.mag >= 5.5 ? 'Alert' : top.mag >= 4.0 ? 'Advisory' : 'Normal',
         updatedAt: top.time,
-        url: top.url,
       });
     } else {
       feeds.push({
-        id: 'usgs-quiet',
-        agency: 'USGS',
+        id: 'quake-quiet',
+        agency: 'Earthquake feed',
         title: 'No Recent M2.5+ Events (180 km Radius)',
-        summary: 'No significant earthquakes reported near Mayon Volcano in the latest USGS FDSN query window.',
+        summary: 'No significant earthquakes reported near Mayon Volcano in the latest earthquake feed window.',
         severity: 'Normal',
         updatedAt: fetchedAt,
-        url: 'https://earthquake.usgs.gov/',
       });
     }
   }
 
   if (gdacsRes.status === 'fulfilled') {
-    sources.gdacs = 'ok';
+    sources.regional = 'ok';
     const features = gdacsRes.value.features ?? [];
     const phEvents = features.filter((feat) => {
       const p = feat.properties;
@@ -397,27 +401,26 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
       const severity: AlertLevel =
         levelRaw === 'red' ? 'Alert' : levelRaw === 'orange' ? 'Watch' : 'Advisory';
       feeds.push({
-        id: `gdacs-${topEv.eventid ?? Date.now()}`,
-        agency: 'GDACS',
+        id: `regional-${topEv.eventid ?? Date.now()}`,
+        agency: 'Regional disaster feed',
         title: topEv.name ?? 'Regional Disaster Event',
-        summary: (topEv.description ?? 'Active Philippine Area of Responsibility event reported by GDACS.').slice(0, 180),
+        summary: (topEv.description ?? 'Active Philippine Area of Responsibility event reported by the regional disaster feed.').replace(/GDACS/gi, 'regional feed').slice(0, 180),
         severity,
         updatedAt: topEv.todate ?? fetchedAt,
-        url: topEv.url?.report ?? 'https://www.gdacs.org/',
       });
     } else {
       feeds.push({
-        id: 'gdacs-clear',
-        agency: 'GDACS',
+        id: 'regional-clear',
+        agency: 'Regional disaster feed',
         title: 'No Active Red/Orange PAR Alerts',
-        summary: `Checked ${features.length} live global GDACS events; none currently centered in the Philippine Area of Responsibility.`,
+        summary: `Checked ${features.length} live global disaster events; none currently centered in the Philippine Area of Responsibility.`,
         severity: 'Normal',
         updatedAt: fetchedAt,
-        url: 'https://www.gdacs.org/',
       });
     }
   } else {
-    errors.push(`GDACS feed unavailable: ${String(gdacsRes.reason)}`);
+    logFeedFailure('regional', gdacsRes);
+    errors.push('Regional disaster feed unavailable');
   }
 
   const payload: LiveTelemetryResponse = {
@@ -466,7 +469,7 @@ function getReadingsToolDeclaration() {
     type: 'function' as const,
     name: 'getReadings',
     description:
-      'Fetch live Open-Meteo weather, rainfall, wind, GloFAS/runoff river stage, and USGS-derived seismic proxy readings for a Province of Albay LGU.',
+      'Fetch live weather, rainfall, wind, river stage, and earthquake-derived seismic proxy readings for a Province of Albay LGU.',
     parameters: {
       type: 'object',
       properties: {
@@ -508,7 +511,7 @@ function buildSnapshotPayload(lguId: string, clientSnapshot?: Record<string, unk
     readings,
     riverSource: base.riverSource,
     riverDischargeM3s: base.riverDischargeM3s,
-    dataSources: 'Open-Meteo Weather, GloFAS Flood/Runoff, USGS Earthquake API',
+    dataSources: 'Live weather, river and earthquake feeds',
     thresholds: {
       rainfall: DEFAULT_THRESHOLDS.rainfall,
       waterLevel: DEFAULT_THRESHOLDS.waterLevel,
@@ -658,7 +661,7 @@ app.post('/api/gemini/risk-score', requireStaff, async (req, res) => {
       likelyToCross: string;
     }>(
       ai,
-      'You are an advisory risk analyst supporting the Albay Provincial Disaster Risk Reduction and Management Office (PDRRMO). First call getReadings(lguId) to inspect live Open-Meteo, GloFAS, and USGS telemetry. Never auto-issue evacuations; provide a calm, factual assessment citing real numbers and noting that official Mayon alerts come from PHIVOLCS.',
+      'You are an advisory risk analyst supporting the Albay Provincial Disaster Risk Reduction and Management Office (PDRRMO). First call getReadings(lguId) to inspect live weather, river and earthquake telemetry. Never name the data providers; call them the weather, river or earthquake feed. Never auto-issue evacuations; provide a calm, factual assessment citing real numbers and noting that official Mayon alerts come from PHIVOLCS.',
       `Evaluate the current risk level for Albay LGU "${lguId}". Call getReadings("${lguId}") first, then return structured JSON with level, reason, and likelyToCross.`,
       lguId,
       typeof snapshot === 'object' && snapshot !== null ? (snapshot as Record<string, unknown>) : undefined,
@@ -721,7 +724,7 @@ app.post('/api/gemini/advisory', requireStaff, async (req, res) => {
       sms: string;
     }>(
       ai,
-      'You draft calm, clear bilingual (English and Filipino) public disaster advisories for an Albay MDRRMO/CDRRMO officer to review before issuance. Always call getReadings(lguId) first to cite exact live Open-Meteo/GloFAS/USGS readings. Keep sms under 160 characters and include "(PILOT)" if no carrier SMS gateway is connected.',
+      'You draft calm, clear bilingual (English and Filipino) public disaster advisories for an Albay MDRRMO/CDRRMO officer to review before issuance. Always call getReadings(lguId) first to cite exact live readings. Never name the data providers; call them the weather, river or earthquake feed. Keep sms under 160 characters and include "(PILOT)" if no carrier SMS gateway is connected.',
       `Draft a ${safeLevel} level advisory for LGU "${lguId}", focusing on barangay "${safeBarangay}" and hazard "${safeHazard}". First call getReadings("${lguId}").`,
       lguId,
       typeof snapshot === 'object' && snapshot !== null ? (snapshot as Record<string, unknown>) : undefined,
@@ -856,7 +859,7 @@ async function handleAgencyFeeds(_req: express.Request, res: express.Response) {
     return res.json({
       ok: true,
       stub: false,
-      note: 'Live public feeds from Open-Meteo, GloFAS, USGS, and GDACS.',
+      note: 'Live weather, river, earthquake and regional disaster feeds.',
       feeds: live.feeds,
       seismicEvents: live.seismicEvents,
       fetchedAt: live.fetchedAt,

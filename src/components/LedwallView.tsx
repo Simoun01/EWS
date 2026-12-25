@@ -61,7 +61,7 @@ export function LedwallView({ lgus, alerts, lastSyncedAt, onExit }: LedwallViewP
     const active = alerts.filter((a) => a.status !== 'Stand-down').slice(0, 10);
     if (active.length === 0) {
       return [
-        `Province of Albay live monitoring active (Open-Meteo, GloFAS, USGS, GDACS). All 18 LGUs within baseline thresholds.${lastSyncedAt ? ` Synced ${formatPhTime(lastSyncedAt)}.` : ''}`,
+        `Province of Albay live monitoring active (weather, river and earthquake feeds). All 18 LGUs within baseline thresholds.${lastSyncedAt ? ` Synced ${formatPhTime(lastSyncedAt)}.` : ''}`,
       ];
     }
     return active.map((a) => {
@@ -248,7 +248,7 @@ export function LedwallView({ lgus, alerts, lastSyncedAt, onExit }: LedwallViewP
                   </button>
                 </div>
                 <span className="text-xs text-slate-400 font-mono-num">
-                  Live telemetry · Open-Meteo / GloFAS / USGS{lastSyncedAt ? ` · Synced ${formatPhTime(lastSyncedAt)}` : ''}
+                  Live telemetry · Weather · River · Earthquake{lastSyncedAt ? ` · Synced ${formatPhTime(lastSyncedAt)}` : ''}
                 </span>
               </div>
             </>
@@ -262,7 +262,7 @@ export function LedwallView({ lgus, alerts, lastSyncedAt, onExit }: LedwallViewP
                 All 18 cities and municipalities are currently at Normal or Advisory level based on live weather and hazard telemetry.
               </p>
               <p className="text-xs text-slate-400 font-mono-num mt-6">
-                Open-Meteo · GloFAS · USGS · GDACS{lastSyncedAt ? ` · Synced ${formatPhTime(lastSyncedAt)}` : ''}
+                Live weather · river · earthquake · regional feeds{lastSyncedAt ? ` · Synced ${formatPhTime(lastSyncedAt)}` : ''}
               </p>
             </div>
           )}

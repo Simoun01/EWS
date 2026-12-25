@@ -300,18 +300,18 @@ export function LguOperatorView({
               const latestQuake = seismicEvents[0];
               let sourceNote = '';
               if (m.key === 'rainfall') {
-                sourceNote = `Open-Meteo 15m precip (24h: ${(lgu.rainfall24hMm ?? 0).toFixed(1)} mm)`;
+                sourceNote = `Weather feed 15m precip (24h: ${(lgu.rainfall24hMm ?? 0).toFixed(1)} mm)`;
               } else if (m.key === 'waterLevel') {
                 sourceNote =
                   lgu.riverDischargeM3s != null
-                    ? `${lgu.riverSource ?? 'GloFAS discharge'} (${lgu.riverDischargeM3s.toFixed(2)} m³/s)`
-                    : lgu.riverSource ?? 'Open-Meteo runoff model';
+                    ? `${lgu.riverSource ?? 'River discharge model'} (${lgu.riverDischargeM3s.toFixed(2)} m³/s)`
+                    : lgu.riverSource ?? 'Runoff model';
               } else if (m.key === 'wind') {
                 sourceNote = `Gusts ${Math.round(lgu.windGustsKph ?? m.value)} kph · RH ${Math.round(lgu.humidityPct ?? 0)}% · ${Math.round(lgu.pressureHpa ?? 0)} hPa`;
               } else if (m.key === 'seismic') {
                 sourceNote = latestQuake
-                  ? `USGS proxy · latest M${latestQuake.mag.toFixed(1)} (${latestQuake.distanceKm.toFixed(0)} km)`
-                  : 'USGS FDSN proxy (PHIVOLCS is official)';
+                  ? `Earthquake feed · latest M${latestQuake.mag.toFixed(1)} (${latestQuake.distanceKm.toFixed(0)} km)`
+                  : 'Earthquake feed proxy (PHIVOLCS is official)';
               }
               return (
                 <MetricGaugeCard

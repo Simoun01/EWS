@@ -37,9 +37,9 @@ export const STAFF_GUIDE_STEPS: StaffGuideStep[] = [
   {
     id: 'feeds-panel',
     shortLabel: '3. Feeds',
-    title: 'Live Hazard Feeds & USGS Earthquakes',
+    title: 'Live Hazard Feeds & Earthquakes',
     description:
-      'Streams regional bulletins from Open-Meteo, GloFAS hydrology, GDACS cyclones, and recent USGS earthquakes within 180 km of Mayon. Official Mayon volcano alerts remain with PHIVOLCS.',
+      'Streams live weather and river bulletins, regional cyclone alerts, and recent earthquakes within 180 km of Mayon. Official Mayon volcano alerts remain with PHIVOLCS.',
     actionTip: 'Click Refresh anytime or follow any Source link to inspect the upstream bulletin.',
   },
   {

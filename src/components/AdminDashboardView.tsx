@@ -175,7 +175,7 @@ export function AdminDashboardView({
             </h1>
             <p className="text-xs text-slate-400 mt-1 font-mono-num">
               {syncLoading && !lastSyncedAt
-                ? 'Syncing live data from Open-Meteo, GloFAS, USGS & GDACS...'
+                ? 'Syncing live weather, river, earthquake and regional feeds...'
                 : lastSyncedAt
                   ? `Live telemetry synced ${formatPhTime(lastSyncedAt)} · Auto-refreshes every 60s`
                   : 'Waiting for first live telemetry sync'}
@@ -377,7 +377,7 @@ export function AdminDashboardView({
               </button>
             </div>
             <p className="text-xs text-slate-400 mt-2 mb-4">
-              Real-time data from Open-Meteo, GloFAS, USGS Earthquake Hazards, and GDACS. Official volcano alerts remain with PHIVOLCS.
+              Real-time weather, river, earthquake and regional disaster feeds. Official volcano alerts remain with PHIVOLCS.
             </p>
 
             <div className="space-y-3 flex-1 overflow-y-auto max-h-[340px] pr-1">
@@ -418,15 +418,15 @@ export function AdminDashboardView({
               )}
             </div>
 
-            {/* Real USGS Earthquakes near Mayon */}
+            {/* Earthquakes near Mayon */}
             <div className="mt-4 pt-3.5 border-t border-[#5B98C3]/20">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200 mb-2">
                 <Activity className="w-3.5 h-3.5 text-[#FDBA74]" aria-hidden="true" />
-                <span>Recent Earthquakes near Mayon (USGS, 180 km)</span>
+                <span>Recent Earthquakes near Mayon (180 km)</span>
               </div>
               {seismicEvents.length === 0 ? (
                 <p className="text-xs text-slate-400">
-                  {syncLoading ? 'Checking USGS FDSN...' : 'No USGS earthquakes recorded within 180 km in the query window.'}
+                  {syncLoading ? 'Checking the earthquake feed...' : 'No earthquakes recorded within 180 km in the query window.'}
                 </p>
               ) : (
                 <ul className="space-y-2 max-h-[120px] overflow-y-auto pr-1">

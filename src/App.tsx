@@ -215,7 +215,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Fetch REAL live telemetry from Open-Meteo Weather, GloFAS, USGS Earthquakes & GDACS
+  // Fetch live telemetry from the weather, river, earthquake and regional feeds
   const syncLiveTelemetry = useCallback(async (force = false) => {
     setSyncLoading(true);
     setSyncError('');
@@ -226,7 +226,7 @@ export default function App() {
       setLastSyncedAt(live.fetchedAt);
       setFeedSources(live.sources);
 
-      if (live.errors.length > 0 && live.sources.openMeteo === 'error') {
+      if (live.errors.length > 0 && live.sources.weather === 'error') {
         setSyncError(live.errors.join(' · '));
       }
 
@@ -267,7 +267,7 @@ export default function App() {
             pressureHpa: t.pressureHpa,
             soilMoisture: t.soilMoisture,
             rainfall24hMm: t.rainfall24hMm,
-            dataSourceLabel: `Open-Meteo · ${t.riverSource}${lgu.hasSeismic ? ' · USGS' : ''}`,
+            dataSourceLabel: `Weather feed · ${t.riverSource}${lgu.hasSeismic ? ' · Earthquake feed' : ''}`,
           };
         });
 
@@ -286,11 +286,11 @@ export default function App() {
         prevNodes.map((n) => {
           let online = n.online;
           if (n.type === 'Rain Gauge' || n.type === 'Anemometer') {
-            online = live.sources.openMeteo === 'ok';
+            online = live.sources.weather === 'ok';
           } else if (n.type === 'Water Level') {
-            online = live.sources.openMeteo === 'ok' || live.sources.glofas === 'ok';
+            online = live.sources.weather === 'ok' || live.sources.river === 'ok';
           } else if (n.type === 'Seismic (RSAM)') {
-            online = live.sources.usgs === 'ok';
+            online = live.sources.seismic === 'ok';
           } else {
             online = true;
           }

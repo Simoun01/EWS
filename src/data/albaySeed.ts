@@ -307,7 +307,7 @@ export function buildInitialData(): {
 } {
   const nowIso = new Date().toISOString();
 
-  // Neutral zeroed readings before live Open-Meteo / GloFAS / USGS data arrives
+  // Neutral zeroed readings before live feed data arrives
   const lgus: Lgu[] = LGU_SPECS.map((spec) => ({
     id: spec.id,
     name: spec.name,
@@ -330,7 +330,7 @@ export function buildInitialData(): {
     headlineEn: `${spec.name}: Fetching live meteorological and hazard telemetry.`,
     headlineFil: `${spec.name}: Kinukuha ang live na datos ng panahon at hazard.`,
     riverDischargeM3s: null,
-    riverSource: 'Open-Meteo runoff model',
+    riverSource: 'Runoff model',
     windGustsKph: 0,
     humidityPct: 0,
     pressureHpa: 0,
@@ -367,7 +367,7 @@ export function buildInitialData(): {
         battery: null,
         signal: null,
         online: false,
-        source: 'Open-Meteo Forecast API',
+        source: 'Weather feed',
       },
       {
         id: `ND-${code}-WL1`,
@@ -378,7 +378,7 @@ export function buildInitialData(): {
         battery: null,
         signal: null,
         online: false,
-        source: 'GloFAS / Open-Meteo Hydrology',
+        source: 'River feed',
       },
       {
         id: `ND-${code}-WN1`,
@@ -389,7 +389,7 @@ export function buildInitialData(): {
         battery: null,
         signal: null,
         online: false,
-        source: 'Open-Meteo 10m Wind',
+        source: 'Weather feed (10 m wind)',
       },
       {
         id: `ND-${code}-SR1`,
@@ -414,7 +414,7 @@ export function buildInitialData(): {
         battery: null,
         signal: null,
         online: false,
-        source: 'USGS FDSN Earthquake API',
+        source: 'Earthquake feed',
       });
     }
   }

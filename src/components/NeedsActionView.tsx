@@ -475,7 +475,7 @@ export function NeedsActionView(props: NeedsActionViewProps) {
   });
 
   // ---------------- Sync banner ----------------
-  const sourceNames: Record<string, string> = { openMeteo: 'Open-Meteo weather', glofas: 'GloFAS river', usgs: 'USGS earthquake', gdacs: 'GDACS disaster' };
+  const sourceNames: Record<string, string> = { weather: 'Weather', river: 'River', seismic: 'Earthquake', regional: 'Regional disaster' };
   const downSources = feedSources ? Object.entries(feedSources).filter(([, v]) => v === 'error').map(([k]) => sourceNames[k] ?? k) : [];
   const showBanner = !loading && !bannerHidden && (downSources.length > 0 || Boolean(syncError));
   const okSources = feedSources ? Object.values(feedSources).filter((v) => v === 'ok').length : 0;

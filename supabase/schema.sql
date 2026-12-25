@@ -98,7 +98,7 @@ create table if not exists lgus (
   soil_moisture        numeric(6,3),
   rainfall_24h_mm      numeric(8,2),
   river_discharge_m3s  numeric(12,3),
-  river_source         text check (river_source in ('GloFAS discharge', 'Open-Meteo runoff model')),
+  river_source         text check (river_source in ('River discharge model', 'Runoff model')),
   data_source_label    text,
   headline_en          text,
   headline_fil         text,
@@ -244,15 +244,15 @@ create table if not exists readings (
   metric       metric_key not null,
   value        numeric(12,3) not null check (value >= 0),
   unit         text not null,
-  source       text not null default 'manual',          -- 'manual', 'open-meteo', 'glofas', 'usgs'
+  source       text not null default 'manual',          -- 'manual', 'weather', 'river', 'earthquake'
   observed_at  timestamptz not null default now(),
   created_at   timestamptz not null default now()
 );
 create index if not exists readings_lgu_metric_time_idx on readings (lgu_id, metric, observed_at desc);
 
--- USGS earthquakes near Mayon (deduplicated by USGS event id)
+-- Earthquakes near Mayon (deduplicated by feed event id)
 create table if not exists seismic_events (
-  id           text primary key,                        -- USGS event id
+  id           text primary key,                        -- earthquake feed event id
   mag          numeric(4,2) not null,
   place        text not null,
   depth_km     numeric(7,2),

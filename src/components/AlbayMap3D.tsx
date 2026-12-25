@@ -990,7 +990,7 @@ export function AlbayMap3D({
         }
       }
 
-      // Mayon crater ember core, additive volumetric glow halo & fumarolic plume scale with USGS seismic index
+      // Mayon crater ember core, additive volumetric glow halo & fumarolic plume scale with the seismic index
       const seismicNorm = Math.max(0, Math.min(1, maxSeismic / 70));
       const lavaPulse = 0.86 + 0.14 * Math.sin(elapsedTotal * 2.6);
       craterMat.emissiveIntensity = (0.55 + seismicNorm * 2.4) * lavaPulse;

@@ -74,7 +74,7 @@ export function RainfallTrendChart({ history, threshold }: RainfallTrendChartPro
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <div>
           <h3 className="font-display text-base font-bold text-white">
-            Rainfall Trend (Last 24 Hourly Readings · Open-Meteo)
+            Rainfall Trend (Last 24 Hourly Readings)
           </h3>
           <p className="text-xs text-slate-400">
             Shaded risk bands: Advisory ({threshold.advisory}), Watch ({threshold.watch}), and Evacuate ({threshold.evacuate}) {threshold.unit}
@@ -85,13 +85,13 @@ export function RainfallTrendChart({ history, threshold }: RainfallTrendChartPro
             ? `${hovered.value.toFixed(1)} ${threshold.unit} at ${formatPhTime(hovered.timestamp)}`
             : latest
               ? `Latest: ${latest.value.toFixed(1)} ${threshold.unit}`
-              : 'Loading Open-Meteo...'}
+              : 'Loading weather feed...'}
         </div>
       </div>
 
       {history.length === 0 ? (
         <div className="h-[220px] flex items-center justify-center rounded-lg bg-[#081523] border border-[#5B98C3]/15 text-sm text-slate-400">
-          Waiting for live Open-Meteo hourly precipitation series...
+          Waiting for the live hourly rainfall series...
         </div>
       ) : (
         <div className="w-full overflow-x-auto">

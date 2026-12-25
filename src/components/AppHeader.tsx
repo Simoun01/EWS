@@ -125,6 +125,31 @@ export function AppHeader({
           </button>
         </div>
       </div>
+
+      {/* Phone navigation: the centre nav is hidden below md */}
+      {currentUser.role === 'admin' && (
+        <nav aria-label="Admin screens" className="md:hidden border-t border-[#5B98C3]/20 overflow-x-auto">
+          <div className="flex gap-1 px-3 text-sm font-medium whitespace-nowrap">
+            {[
+              ...(onNavigateActions ? [{ label: 'Needs action', onClick: onNavigateActions, on: activePage === 'actions' }] : []),
+              { label: 'Province Map', onClick: onNavigateAdmin, on: activePage === 'admin' || activePage === 'lgu' },
+              { label: 'SMS Registry', onClick: onNavigateRegistry, on: activePage === 'registry' },
+            ].map((t) => (
+              <button
+                key={t.label}
+                type="button"
+                onClick={t.onClick}
+                aria-current={t.on ? 'page' : undefined}
+                className={`px-3 min-h-11 border-b-2 cursor-pointer shrink-0 ${
+                  t.on ? 'border-[#FFD701] text-white' : 'border-transparent text-slate-300'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
     </header>
   );
 }
@@ -141,7 +166,7 @@ export function SimulationNotice({ compact = false }: { compact?: boolean }) {
       <div className="flex items-center gap-2">
         <span className="w-2 h-2 rounded-full bg-[#4ADE80] animate-live-blink shrink-0" aria-hidden="true" />
         <span>
-          <strong className="text-slate-100 font-semibold">Live public telemetry:</strong> Weather, rainfall, wind, hydrology, seismic, and regional alert feeds come from Open-Meteo, GloFAS, USGS, and GDACS. SMS delivery and siren relays remain pilot logs (no carrier gateway connected), and alert thresholds are placeholders to be tuned with each LGU&apos;s MDRRMO. Official Mayon volcano alerts come from PHIVOLCS.
+          <strong className="text-slate-100 font-semibold">Live public telemetry:</strong> Weather, rainfall, wind, hydrology, seismic, and regional alert feeds are live public data. SMS delivery and siren relays remain pilot logs (no carrier gateway connected), and alert thresholds are placeholders to be tuned with each LGU&apos;s MDRRMO. Official Mayon volcano alerts come from PHIVOLCS.
         </span>
       </div>
     </div>

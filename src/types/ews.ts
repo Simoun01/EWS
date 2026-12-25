@@ -32,7 +32,7 @@ export interface SeismicEvent {
   depthKm: number;
   distanceKm: number;
   time: string;
-  url: string;
+  url?: string;
 }
 
 export interface Lgu {
@@ -53,7 +53,7 @@ export interface Lgu {
   headlineFil: string;
   // Live telemetry provenance details
   riverDischargeM3s?: number | null;
-  riverSource?: 'GloFAS discharge' | 'Open-Meteo runoff model';
+  riverSource?: 'River discharge model' | 'Runoff model';
   windGustsKph?: number;
   humidityPct?: number;
   pressureHpa?: number;
@@ -152,7 +152,7 @@ export interface StaffAccount {
 
 export interface AgencyFeedItem {
   id: string;
-  agency: 'Open-Meteo' | 'USGS' | 'GDACS' | 'GloFAS';
+  agency: 'Weather feed' | 'River feed' | 'Earthquake feed' | 'Regional disaster feed';
   title: string;
   summary: string;
   severity: AlertLevel;
@@ -164,10 +164,10 @@ export interface LiveTelemetryResponse {
   fetchedAt: string;
   cacheHit: boolean;
   sources: {
-    openMeteo: 'ok' | 'error';
-    glofas: 'ok' | 'error';
-    usgs: 'ok' | 'error';
-    gdacs: 'ok' | 'error';
+    weather: 'ok' | 'error';
+    river: 'ok' | 'error';
+    seismic: 'ok' | 'error';
+    regional: 'ok' | 'error';
   };
   errors: string[];
   seismicIndexRsam: number;
@@ -186,7 +186,7 @@ export interface LiveTelemetryResponse {
       soilMoisture: number;
       rainfall24hMm: number;
       riverDischargeM3s: number | null;
-      riverSource: 'GloFAS discharge' | 'Open-Meteo runoff model';
+      riverSource: 'River discharge model' | 'Runoff model';
       rainfallHistory: Reading[];
       observedAt: string;
     }
