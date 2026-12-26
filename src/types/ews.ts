@@ -160,14 +160,30 @@ export interface AgencyFeedItem {
   url?: string;
 }
 
+/** The time span each live feed actually covers. ISO timestamps; null when that feed failed. */
+export interface DataCoverage {
+  /** Observed hourly weather (rain, wind, humidity): past 24 hours, no forecast hours. */
+  weather: { from: string; to: string; backup: boolean } | null;
+  /** Daily river discharge: the last 3 daily values (UTC calendar days). */
+  river: { from: string; to: string; backup: boolean } | null;
+  /** Earthquakes searched near Mayon. */
+  seismic: { from: string; to: string; maxEvents: number; backup: boolean } | null;
+  /** Regional disaster events active when checked. */
+  regional: { asOf: string; backup: boolean } | null;
+}
+
+export type FeedStatus = 'ok' | 'backup' | 'error';
+
 export interface LiveTelemetryResponse {
   fetchedAt: string;
+  coverage: DataCoverage;
   cacheHit: boolean;
   sources: {
-    weather: 'ok' | 'error';
-    river: 'ok' | 'error';
-    seismic: 'ok' | 'error';
-    regional: 'ok' | 'error';
+    /** ok = main feed, backup = main feed down and a backup answered, error = both down */
+    weather: FeedStatus;
+    river: FeedStatus;
+    seismic: FeedStatus;
+    regional: FeedStatus;
   };
   errors: string[];
   seismicIndexRsam: number;

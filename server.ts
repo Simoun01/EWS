@@ -137,6 +137,169 @@ interface GdacsResponse {
  * Fetches REAL live meteorological, flood-discharge, earthquake, and regional disaster data
  * from Open-Meteo, GloFAS, USGS FDSN, and GDACS public APIs (no API keys required).
  */
+// ---------------------------------------------------------------------------
+// Backup feeds. Each one is tried only when its main feed fails, and its data is
+// converted into the main feed's shape so everything downstream stays the same.
+// The browser is told only "backup", never which provider answered.
+// ---------------------------------------------------------------------------
+
+/** Testing aid: EWS_FORCE_BACKUP=weather,river,seismic,regional skips those main feeds. */
+const FORCED_BACKUP = new Set(
+  (process.env.EWS_FORCE_BACKUP ?? '').split(',').map((v) => v.trim()).filter(Boolean)
+);
+function mainOrSkip<T>(feed: string, run: () => Promise<T>): Promise<T> {
+  return FORCED_BACKUP.has(feed) ? Promise.reject(new Error('main feed skipped (EWS_FORCE_BACKUP)')) : run();
+}
+
+interface MetNoResponse {
+  properties?: {
+    timeseries?: Array<{
+      time: string;
+      data?: {
+        instant?: { details?: Record<string, number | undefined> };
+        next_1_hours?: { details?: { precipitation_amount?: number } };
+      };
+    }>;
+  };
+}
+
+/** Backup weather: current conditions and next-hour rain per LGU (no past-24-hour series). */
+async function fetchBackupWeather(lgus: Array<{ lat: number; lng: number }>): Promise<OpenMeteoEntry[]> {
+  const results = await Promise.all(
+    lgus.map((l) =>
+      fetchJsonWithTimeout<MetNoResponse>(
+        `https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${l.lat.toFixed(4)}&lon=${l.lng.toFixed(4)}`,
+        9000
+      )
+    )
+  );
+  return results.map((r) => {
+    const now = Date.now();
+    const series = r.properties?.timeseries ?? [];
+    // The latest step that is not in the future = the current hour
+    const step = [...series].reverse().find((t) => Date.parse(t.time) <= now) ?? series[0];
+    if (!step) throw new Error('backup weather returned no time steps');
+    const d = step.data?.instant?.details ?? {};
+    const rainNextHourMm = step.data?.next_1_hours?.details?.precipitation_amount ?? 0;
+    const windMs = d.wind_speed ?? 0;
+    return {
+      current: {
+        time: step.time,
+        // Main feed reports 15-minute rain; downstream multiplies by 4 for mm/hr
+        precipitation: rainNextHourMm / 4,
+        relative_humidity_2m: d.relative_humidity,
+        surface_pressure: d.air_pressure_at_sea_level,
+        wind_speed_10m: windMs * 3.6,
+        wind_gusts_10m: (d.wind_speed_of_gust ?? windMs) * 3.6,
+      },
+      hourly: { time: [], precipitation: [] },
+    };
+  });
+}
+
+interface EmscResponse {
+  features?: Array<{
+    id?: string;
+    geometry?: { coordinates?: [number, number, number] };
+    properties?: { time?: string; mag?: number; flynn_region?: string; depth?: number; lat?: number; lon?: number };
+  }>;
+}
+
+const titleCase = (v: string) => v.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** Backup earthquakes: a second international catalogue, same 30-day window and radius. */
+async function fetchBackupQuakes(fromIso: string): Promise<UsgsResponse> {
+  const maxRadiusDeg = (180 / 111.2).toFixed(2); // 180 km in degrees
+  const r = await fetchJsonWithTimeout<EmscResponse>(
+    `https://www.seismicportal.eu/fdsnws/event/1/query?format=json&lat=${MAYON_COORDS.lat}&lon=${MAYON_COORDS.lng}&maxradius=${maxRadiusDeg}&starttime=${fromIso.slice(0, 19)}&limit=${QUAKE_MAX_EVENTS}&orderby=time`,
+    9000
+  );
+  return {
+    features: (r.features ?? []).map((f, i) => {
+      const p = f.properties ?? {};
+      const lon = p.lon ?? f.geometry?.coordinates?.[0] ?? MAYON_COORDS.lng;
+      const lat = p.lat ?? f.geometry?.coordinates?.[1] ?? MAYON_COORDS.lat;
+      return {
+        id: f.id ?? `b${i}`,
+        properties: {
+          mag: p.mag,
+          place: p.flynn_region ? titleCase(p.flynn_region) : undefined,
+          time: p.time ? Date.parse(p.time) : undefined,
+        },
+        geometry: { coordinates: [lon, lat, Math.abs(p.depth ?? 10)] },
+      };
+    }),
+  };
+}
+
+/** Backup regional alerts: the same regional service's RSS channel, which runs separately from its API. */
+async function fetchBackupRegional(): Promise<GdacsResponse> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  let xml: string;
+  try {
+    const res = await fetch('https://www.gdacs.org/xml/rss.xml', {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'Albay-EWS-Dashboard/1.0' },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    xml = await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+  const tag = (item: string, name: string) => {
+    const m = item.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`));
+    return m ? m[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim() : undefined;
+  };
+  const wanted = new Set(['TC', 'FL', 'VO', 'EQ']);
+  const items = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+  if (items.length === 0) throw new Error('backup regional feed returned no items');
+  return {
+    features: items
+      .filter((it) => wanted.has(tag(it, 'gdacs:eventtype') ?? '') && tag(it, 'gdacs:iscurrent') !== 'false')
+      .slice(0, 40)
+      .map((it) => {
+        const toDate = tag(it, 'gdacs:todate');
+        return {
+          properties: {
+            eventtype: tag(it, 'gdacs:eventtype'),
+            eventid: Number(tag(it, 'gdacs:eventid')) || undefined,
+            name: tag(it, 'title'),
+            description: tag(it, 'description'),
+            alertlevel: tag(it, 'gdacs:alertlevel'),
+            country: tag(it, 'gdacs:country'),
+            todate: toDate && !Number.isNaN(Date.parse(toDate)) ? new Date(toDate).toISOString() : undefined,
+          },
+          geometry: { coordinates: [Number(tag(it, 'geo:long')), Number(tag(it, 'geo:lat'))] as [number, number] },
+        };
+      }),
+  };
+}
+
+/** Runs the backup and reports whether it worked, logging only on the server. */
+async function tryBackup<T>(feed: string, run: () => Promise<T>): Promise<T | null> {
+  try {
+    const value = await run();
+    console.warn(`[feeds] ${feed}: main feed down, backup feed answered`);
+    return value;
+  } catch (err) {
+    console.error(`[feeds] ${feed} backup feed failed:`, err);
+    return null;
+  }
+}
+
+const QUAKE_WINDOW_DAYS = 30;
+const QUAKE_MAX_EVENTS = 8;
+
+/** Weather times come back in Manila local time without an offset ("2026-12-26T09:00"); river days as "2026-12-26". */
+function manilaIso(local: string | undefined): string | null {
+  if (!local) return null;
+  // Daily river dates are UTC calendar days: pin them to midday so they print as the same date in PHT.
+  const withZone = local.length <= 10 ? `${local}T12:00:00Z` : `${local.length === 16 ? `${local}:00` : local}+08:00`;
+  const d = new Date(withZone);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResponse> {
   if (!force && liveCache && Date.now() < liveCache.expiresAt) {
     return { ...liveCache.data, cacheHit: true };
@@ -148,7 +311,8 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
 
   const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&current=precipitation,rain,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_gusts_10m,soil_moisture_0_to_7cm&hourly=precipitation&past_hours=24&forecast_hours=0&timezone=Asia%2FManila`;
   const floodUrl = `https://flood-api.open-meteo.com/v1/flood?latitude=${lats}&longitude=${lngs}&daily=river_discharge&past_days=2&forecast_days=1`;
-  const usgsUrl = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=${MAYON_COORDS.lat}&longitude=${MAYON_COORDS.lng}&maxradiuskm=180&orderby=time&limit=8`;
+  const quakeFrom = new Date(Date.now() - QUAKE_WINDOW_DAYS * 86_400_000).toISOString();
+  const usgsUrl = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=${MAYON_COORDS.lat}&longitude=${MAYON_COORDS.lng}&maxradiuskm=180&orderby=time&limit=${QUAKE_MAX_EVENTS}&starttime=${quakeFrom}`;
   const gdacsUrl =
     'https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=TC;FL;VO;EQ&limit=20';
 
@@ -161,13 +325,13 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
   const errors: string[] = [];
 
   const [weatherRes, floodRes, usgsRes, gdacsRes] = await Promise.allSettled([
-    fetchJsonWithTimeout<OpenMeteoEntry[] | OpenMeteoEntry>(weatherUrl, 9000),
-    fetchJsonWithTimeout<FloodEntry[] | FloodEntry>(floodUrl, 9000),
-    fetchJsonWithTimeout<UsgsResponse>(usgsUrl, 9000),
-    fetchJsonWithTimeout<GdacsResponse>(gdacsUrl, 9000),
+    mainOrSkip('weather', () => fetchJsonWithTimeout<OpenMeteoEntry[] | OpenMeteoEntry>(weatherUrl, 9000)),
+    mainOrSkip('river', () => fetchJsonWithTimeout<FloodEntry[] | FloodEntry>(floodUrl, 9000)),
+    mainOrSkip('seismic', () => fetchJsonWithTimeout<UsgsResponse>(usgsUrl, 9000)),
+    mainOrSkip('regional', () => fetchJsonWithTimeout<GdacsResponse>(gdacsUrl, 9000)),
   ]);
 
-  const weatherEntries: OpenMeteoEntry[] =
+  let weatherEntries: OpenMeteoEntry[] =
     weatherRes.status === 'fulfilled'
       ? Array.isArray(weatherRes.value)
         ? weatherRes.value
@@ -177,7 +341,14 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
     sources.weather = 'ok';
   } else {
     logFeedFailure('weather', weatherRes);
-    errors.push('Weather feed unavailable');
+    const backup = await tryBackup('weather', () => fetchBackupWeather(lguList));
+    if (backup && backup.length === lguList.length) {
+      weatherEntries = backup;
+      sources.weather = 'backup';
+      errors.push('Weather feed on backup: current conditions only, no past-24-hour rainfall');
+    } else {
+      errors.push('Weather feed unavailable');
+    }
   }
 
   const floodEntries: FloodEntry[] =
@@ -190,15 +361,31 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
     sources.river = 'ok';
   } else {
     logFeedFailure('river', floodRes);
-    errors.push('River feed unavailable');
+    if (sources.weather !== 'error') {
+      // Backup: estimate river stage from rainfall and soil moisture (the runoff model below)
+      sources.river = 'backup';
+      errors.push('River feed on backup: water level estimated from rainfall');
+    } else {
+      errors.push('River feed unavailable');
+    }
   }
 
   let seismicEvents: SeismicEvent[] = [];
   let seismicIndexRsam = 0;
-  if (usgsRes.status === 'fulfilled') {
+  let quakeData: UsgsResponse | null = usgsRes.status === 'fulfilled' ? usgsRes.value : null;
+  if (quakeData) {
     sources.seismic = 'ok';
+  } else {
+    logFeedFailure('earthquake', usgsRes);
+    quakeData = await tryBackup('earthquake', () => fetchBackupQuakes(quakeFrom));
+    if (quakeData) {
+      sources.seismic = 'backup';
+      errors.push('Earthquake feed on backup');
+    }
+  }
+  if (quakeData) {
     const nowMs = Date.now();
-    seismicEvents = (usgsRes.value.features ?? []).map((f, i) => {
+    seismicEvents = (quakeData.features ?? []).map((f, i) => {
       const coords = f.geometry?.coordinates ?? [MAYON_COORDS.lng, MAYON_COORDS.lat, 10];
       const distKm = haversineKm(MAYON_COORDS.lat, MAYON_COORDS.lng, coords[1], coords[0]);
       const eventTimeMs = f.properties.time ?? nowMs;
@@ -221,7 +408,6 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
     }
     seismicIndexRsam = Number(Math.min(95, rawEnergy * 0.48).toFixed(1));
   } else {
-    logFeedFailure('earthquake', usgsRes);
     errors.push('Earthquake feed unavailable');
   }
 
@@ -340,7 +526,7 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
 
   // Build real agency feeds from Open-Meteo, USGS, and GDACS
   const feeds: AgencyFeedItem[] = [];
-  if (sources.weather === 'ok') {
+  if (sources.weather !== 'error') {
     const worstMetricSeverity =
       scoreMetric(maxRain, DEFAULT_THRESHOLDS.rainfall) === 'Normal'
         ? scoreMetric(maxWind, DEFAULT_THRESHOLDS.wind)
@@ -356,7 +542,7 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
     });
   }
 
-  if (sources.seismic === 'ok') {
+  if (sources.seismic !== 'error') {
     if (seismicEvents.length > 0) {
       const top = seismicEvents[0];
       feeds.push({
@@ -379,9 +565,19 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
     }
   }
 
-  if (gdacsRes.status === 'fulfilled') {
+  let regionalData: GdacsResponse | null = gdacsRes.status === 'fulfilled' ? gdacsRes.value : null;
+  if (regionalData) {
     sources.regional = 'ok';
-    const features = gdacsRes.value.features ?? [];
+  } else {
+    logFeedFailure('regional', gdacsRes);
+    regionalData = await tryBackup('regional', fetchBackupRegional);
+    if (regionalData) {
+      sources.regional = 'backup';
+      errors.push('Regional disaster feed on backup');
+    }
+  }
+  if (regionalData) {
+    const features = regionalData.features ?? [];
     const phEvents = features.filter((feat) => {
       const p = feat.properties;
       const c = feat.geometry?.coordinates;
@@ -419,12 +615,31 @@ async function fetchLiveAlbayTelemetry(force = false): Promise<LiveTelemetryResp
       });
     }
   } else {
-    logFeedFailure('regional', gdacsRes);
     errors.push('Regional disaster feed unavailable');
   }
 
+  const weatherTimes = (weatherEntries[0]?.hourly?.time ?? []).slice(-24);
+  const riverDays = floodEntries[0]?.daily?.time ?? [];
+  const backupWeatherTime = sources.weather === 'backup' ? weatherEntries[0]?.current?.time : undefined;
+  const weatherFrom = backupWeatherTime ?? manilaIso(weatherTimes[0]);
+  const weatherTo = backupWeatherTime ?? manilaIso(weatherTimes[weatherTimes.length - 1]);
+  const riverFrom = manilaIso(riverDays[0]);
+  const riverTo = manilaIso(riverDays[riverDays.length - 1]);
+  const coverage: LiveTelemetryResponse['coverage'] = {
+    weather: sources.weather !== 'error' && weatherFrom && weatherTo ? { from: weatherFrom, to: weatherTo, backup: sources.weather === 'backup' } : null,
+    river:
+      sources.river === 'ok' && riverFrom && riverTo
+        ? { from: riverFrom, to: riverTo, backup: false }
+        : sources.river === 'backup' && weatherFrom && weatherTo
+          ? { from: weatherFrom, to: weatherTo, backup: true }
+          : null,
+    seismic: sources.seismic !== 'error' ? { from: quakeFrom, to: fetchedAt, maxEvents: QUAKE_MAX_EVENTS, backup: sources.seismic === 'backup' } : null,
+    regional: sources.regional !== 'error' ? { asOf: fetchedAt, backup: sources.regional === 'backup' } : null,
+  };
+
   const payload: LiveTelemetryResponse = {
     fetchedAt,
+    coverage,
     cacheHit: false,
     sources,
     errors,

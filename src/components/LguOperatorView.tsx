@@ -21,7 +21,9 @@ import type {
   SensorNode,
   StaffAccount,
   Subscriber,
+  DataCoverage,
 } from '../types/ews';
+import { DataCoverageNote } from './DataCoverageNote';
 import {
   DEFAULT_THRESHOLDS,
   isLevelAtLeast,
@@ -47,6 +49,7 @@ interface LguOperatorViewProps {
   subscribers: Subscriber[];
   alerts: AlertRecord[];
   seismicEvents: SeismicEvent[];
+  dataCoverage: DataCoverage | null;
   onBackToAdmin: () => void;
   onOpenActions?: () => void;
   onOpenRegistry: () => void;
@@ -81,6 +84,7 @@ export function LguOperatorView({
   subscribers,
   alerts,
   seismicEvents,
+  dataCoverage,
   onBackToAdmin,
   onOpenActions,
   onOpenRegistry,
@@ -328,6 +332,8 @@ export function LguOperatorView({
             })}
           </div>
         </section>
+
+        <DataCoverageNote coverage={dataCoverage} />
 
         {/* Rainfall Chart + AI Risk Assessment */}
         <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">

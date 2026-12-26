@@ -10,7 +10,9 @@ import type {
   SensorNode,
   StaffAccount,
   Subscriber,
+  DataCoverage,
 } from '../types/ews';
+import { DataCoverageNote } from './DataCoverageNote';
 import { ALERT_META, DEFAULT_THRESHOLDS, isLevelAtLeast, scoreMetric } from '../utils/thresholds';
 import { AppHeader } from './AppHeader';
 import { AlertLevelTag } from './AlertBadge';
@@ -94,6 +96,7 @@ interface NeedsActionViewProps {
   subscribers: Subscriber[];
   exceptionLog: ExceptionEvent[];
   feedSources: FeedSources | null;
+  dataCoverage: DataCoverage | null;
   lastSyncedAt: string | null;
   syncLoading: boolean;
   syncError: string;
@@ -477,8 +480,9 @@ export function NeedsActionView(props: NeedsActionViewProps) {
   // ---------------- Sync banner ----------------
   const sourceNames: Record<string, string> = { weather: 'Weather', river: 'River', seismic: 'Earthquake', regional: 'Regional disaster' };
   const downSources = feedSources ? Object.entries(feedSources).filter(([, v]) => v === 'error').map(([k]) => sourceNames[k] ?? k) : [];
-  const showBanner = !loading && !bannerHidden && (downSources.length > 0 || Boolean(syncError));
-  const okSources = feedSources ? Object.values(feedSources).filter((v) => v === 'ok').length : 0;
+  const backupSources = feedSources ? Object.entries(feedSources).filter(([, v]) => v === 'backup').map(([k]) => sourceNames[k] ?? k) : [];
+  const showBanner = !loading && !bannerHidden && (downSources.length > 0 || backupSources.length > 0 || Boolean(syncError));
+  const okSources = feedSources ? Object.values(feedSources).filter((v) => v !== 'error').length : 0;
 
   // ---------------- Command palette ----------------
   const commands = [
@@ -609,10 +613,12 @@ export function NeedsActionView(props: NeedsActionViewProps) {
           <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4" style={{ padding: '10px 14px', border: '1px solid rgba(230, 174, 70, 0.55)', background: 'rgba(230, 174, 70, 0.12)', borderRadius: 8, color: '#FDE68A' }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E6AE46" strokeWidth="2" aria-hidden="true"><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17v.5" /></svg>
             <span style={{ flex: '1 1 360px' }}>
-              <strong style={{ fontWeight: 600 }}>Some data is missing.</strong>{' '}
-              {downSources.length
-                ? `${listJoin(downSources, 'and')} data did not arrive in the last update. Readings that depend on it may be estimates or out of date.`
-                : syncError}
+              <strong style={{ fontWeight: 600 }}>{downSources.length ? 'Some data is missing.' : 'Running on backup data.'}</strong>{' '}
+              {downSources.length > 0 &&
+                `${listJoin(downSources, 'and')} data did not arrive in the last update. Readings that depend on it may be estimates or out of date. `}
+              {backupSources.length > 0 &&
+                `The main ${listJoin(backupSources.map((s) => s.toLowerCase()), 'and')} feed${backupSources.length > 1 ? 's are' : ' is'} down, so a backup feed is in use. See "Data covers" for what it includes.`}
+              {!downSources.length && !backupSources.length && syncError}
             </span>
             <button type="button" onClick={props.onRefreshFeeds} disabled={syncLoading} style={{ minHeight: 34, padding: '0 12px', background: C.gold, color: '#000', border: 0, borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
               {syncLoading ? 'Trying…' : 'Try again'}
@@ -622,6 +628,10 @@ export function NeedsActionView(props: NeedsActionViewProps) {
         )}
 
         {/* Decision header: 3 counters + map */}
+        <div className="mb-4">
+          <DataCoverageNote coverage={props.dataCoverage} />
+        </div>
+
         <section aria-label="What needs action" className="flex flex-wrap mb-4 overflow-hidden" style={card}>
           {counters.map((c, i) => {
             const on = typeFilter === c.key;

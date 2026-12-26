@@ -19,6 +19,7 @@ import type {
   SmsLog,
   StaffAccount,
   Subscriber,
+  DataCoverage,
 } from './types/ews';
 import { buildInitialData } from './data/albaySeed';
 import {
@@ -134,6 +135,7 @@ export default function App() {
   const [syncLoading, setSyncLoading] = useState<boolean>(true);
   const [syncError, setSyncError] = useState<string>('');
   const [feedSources, setFeedSources] = useState<FeedSources | null>(null);
+  const [dataCoverage, setDataCoverage] = useState<DataCoverage | null>(null);
   // Level changes and station outages seen this session (last 24 h kept)
   const [exceptionLog, setExceptionLog] = useState<ExceptionEvent[]>(() =>
     readStoredArray<ExceptionEvent>(STORAGE_KEYS.exceptionLog)
@@ -225,6 +227,7 @@ export default function App() {
       setSeismicEvents(live.seismicEvents);
       setLastSyncedAt(live.fetchedAt);
       setFeedSources(live.sources);
+      setDataCoverage(live.coverage ?? null);
 
       if (live.errors.length > 0 && live.sources.weather === 'error') {
         setSyncError(live.errors.join(' · '));
@@ -286,11 +289,11 @@ export default function App() {
         prevNodes.map((n) => {
           let online = n.online;
           if (n.type === 'Rain Gauge' || n.type === 'Anemometer') {
-            online = live.sources.weather === 'ok';
+            online = live.sources.weather !== 'error';
           } else if (n.type === 'Water Level') {
-            online = live.sources.weather === 'ok' || live.sources.river === 'ok';
+            online = live.sources.weather !== 'error' || live.sources.river !== 'error';
           } else if (n.type === 'Seismic (RSAM)') {
-            online = live.sources.seismic === 'ok';
+            online = live.sources.seismic !== 'error';
           } else {
             online = true;
           }
@@ -528,6 +531,7 @@ export default function App() {
         subscribers={subscribers}
         alerts={alerts}
         seismicEvents={seismicEvents}
+        dataCoverage={dataCoverage}
         onBackToAdmin={() => {}}
         onOpenRegistry={() => {}}
         onLaunchLedwall={() => navigate({ page: 'ledwall' })}
@@ -566,6 +570,7 @@ export default function App() {
         subscribers={subscribers}
         alerts={alerts}
         seismicEvents={seismicEvents}
+        dataCoverage={dataCoverage}
         onBackToAdmin={() => navigate({ page: 'admin' })}
         onOpenActions={() => navigate({ page: 'actions' })}
         onOpenRegistry={() => navigate({ page: 'registry' })}
@@ -587,6 +592,7 @@ export default function App() {
         subscribers={subscribers}
         exceptionLog={exceptionLog}
         feedSources={feedSources}
+        dataCoverage={dataCoverage}
         lastSyncedAt={lastSyncedAt}
         syncLoading={syncLoading}
         syncError={syncError}
@@ -609,6 +615,7 @@ export default function App() {
       alerts={alerts}
       agencyFeeds={agencyFeeds}
       seismicEvents={seismicEvents}
+      dataCoverage={dataCoverage}
       lastSyncedAt={lastSyncedAt}
       syncLoading={syncLoading}
       syncError={syncError}

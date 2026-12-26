@@ -23,7 +23,9 @@ import type {
   SensorNode,
   StaffAccount,
   Subscriber,
+  DataCoverage,
 } from '../types/ews';
+import { DataCoverageNote } from './DataCoverageNote';
 import { ALERT_META, ALERT_RANK } from '../utils/thresholds';
 import { formatPhTime, formatShortDateTime } from '../utils/validation';
 import { AlbayMap3D } from './AlbayMap3D';
@@ -39,6 +41,7 @@ interface AdminDashboardViewProps {
   alerts: AlertRecord[];
   agencyFeeds: AgencyFeedItem[];
   seismicEvents: SeismicEvent[];
+  dataCoverage: DataCoverage | null;
   lastSyncedAt: string | null;
   syncLoading: boolean;
   syncError: string;
@@ -76,6 +79,7 @@ export function AdminDashboardView({
   alerts,
   agencyFeeds,
   seismicEvents,
+  dataCoverage,
   lastSyncedAt,
   syncLoading,
   syncError,
@@ -379,6 +383,9 @@ export function AdminDashboardView({
             <p className="text-xs text-slate-400 mt-2 mb-4">
               Real-time weather, river, earthquake and regional disaster feeds. Official volcano alerts remain with PHIVOLCS.
             </p>
+            <div className="mb-4">
+              <DataCoverageNote coverage={dataCoverage} compact />
+            </div>
 
             <div className="space-y-3 flex-1 overflow-y-auto max-h-[340px] pr-1">
               {agencyFeeds.length === 0 ? (

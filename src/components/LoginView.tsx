@@ -319,7 +319,8 @@ export function LoginView({
         {/* The one required credit for the free data licences (CC BY 4.0 for weather and river data). Keep it. */}
         <p className="mt-10 text-center text-[11px] leading-relaxed text-slate-500">
           Data credits: weather and river data by Open-Meteo.com (CC BY 4.0), river discharge from Copernicus GloFAS,
-          earthquakes from USGS, regional alerts from GDACS.
+          earthquakes from USGS, regional alerts from GDACS. Backup feeds: weather from MET Norway (CC BY 4.0),
+          earthquakes from EMSC.
         </p>
       </main>
     </div>
